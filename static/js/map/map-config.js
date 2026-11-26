@@ -172,7 +172,7 @@ const capasBase = {
 const controlCapas = L.control.layers(capasBase, null, { position: 'topleft', collapsed: false });
 controlCapas.addTo(map);
 
-map.zoomControl.setPosition('bottomleft');
+if (map.zoomControl) map.zoomControl.setPosition('bottomleft');
 
 // ── Iconos de marcadores ─────────────────────────────────────────────────────
 

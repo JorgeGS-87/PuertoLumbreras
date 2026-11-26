@@ -14,6 +14,9 @@ window._userRol = 'invitado';
 
 function _aplicarPermisos(rol, usuario) {
     window._userRol = rol;
+    
+    if (window._rt?.reconnect) window._rt.reconnect();
+    if (typeof _actualizarListaEventos === 'function') _actualizarListaEventos();
 
     const nameEl   = document.getElementById('user-name');
     const rolBadge = document.getElementById('user-rol-badge');
@@ -47,6 +50,7 @@ function _aplicarPermisos(rol, usuario) {
     _showB('admin-eventos-controls', esAdmin);
     _show('msw-btn-evento',          esAdmin);
     _show('msw-btn-obstaculo',       true);
+    _show('pois-controles-registrado', esReg);
 
     if (rol === 'invitado' && typeof cerrarTabla === 'function') cerrarTabla();
     if (typeof initSesionPersistencia === 'function') initSesionPersistencia();

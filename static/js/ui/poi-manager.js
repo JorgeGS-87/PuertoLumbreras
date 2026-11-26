@@ -77,15 +77,13 @@ window.activarModoPoi = function () {
 
     // Registrar el handler de clic en el mapa usando la misma convención que
     // event-manager.js: window._eventoClickHandler + window._modoEvento
-    window._modoEvento = 'poi';
-    window._eventoClickHandler = function (e) {
-        _onMapClick(e.latlng);
-    };
+    window._activeMapClickMode = 'poi';
+    window._activeMapClickHandler = function (e) { _onMapClick(e.latlng); };
 };
 
 function _cancelarModo() {
     _modoActivo = false;
-    window._modoEvento = null;
+    window._activeMapClickMode = null;
     window._eventoClickHandler = null;
 
     const mapEl = document.getElementById('map');
@@ -144,6 +142,10 @@ function _onMapClick(latlng) {
 }
 
 // ─────────────────────────── GEOCODIFICACIÓN ────────────────────────────────
+// Offline-first: primero se intenta contra la numeración postal LOCAL
+// (Num_portal.geojson, ya cargada en el servidor, sin salir a Internet).
+// Solo si eso falla y hay red disponible, se intenta Nominatim como
+// mejora "online" opcional — nunca bloqueante ni obligatoria.
 
 async function _geocodificar(lat, lng) {
     if (_geoCtrl) _geoCtrl.abort();
@@ -152,24 +154,48 @@ async function _geocodificar(lat, lng) {
     _elem('poi-direccion-info',  el => el.style.display = 'block');
     _elem('poi-direccion-texto', el => el.textContent   = 'Obteniendo dirección…');
 
+    // 1) Intento local — funciona offline, usa datos oficiales ETRS89
+    try {
+        const res = await fetch(`/api/portal-por-coordenadas?lat=${lat}&lon=${lng}&radio=100`,
+            { signal: _geoCtrl.signal });
+        const data = await res.json();
+        if (data?.resultado) {
+            const r = data.resultado;
+            _direccion = `${r.tipo_vial || ''} ${r.nombre_via || ''}`.trim().toUpperCase();
+            if (r.numero) _direccion += `, ${r.numero}`;
+            _cp = r.cod_postal || '';
+            _elem('poi-direccion-texto', el =>
+                el.textContent = `📍 ${_direccion}${_cp ? ' · CP ' + _cp : ''}`
+            );
+            return;
+        }
+    } catch (e) {
+        if (e.name === 'AbortError') return;
+        // sigue al intento online de abajo
+    }
+
+    // 2) Mejora opcional online — solo si hay red y el paso local no dio resultado
+    if (!navigator.onLine) {
+        _direccion = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        _elem('poi-direccion-texto', el => el.textContent = `📍 ${_direccion} (sin conexión)`);
+        return;
+    }
+
     try {
         const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`;
         const res = await fetch(url, { signal: _geoCtrl.signal, headers: { 'Accept-Language': 'es' } });
         const d   = await res.json();
         const a   = d.address || {};
-
         const calle  = a.road || a.pedestrian || a.path || a.suburb || '';
         const numero = a.house_number || 'S/N';
         _direccion = calle ? `${calle.toUpperCase()}, ${numero}` : `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-        _cp        = a.postcode || '';
-
+        _cp = a.postcode || '';
         _elem('poi-direccion-texto', el =>
             el.textContent = `${_direccion}${_cp ? ' · CP ' + _cp : ''}`
         );
     } catch (e) {
         if (e.name === 'AbortError') return;
         _direccion = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-        _cp        = '';
         _elem('poi-direccion-texto', el => el.textContent = `📍 ${_direccion}`);
     }
 }
@@ -247,12 +273,26 @@ window.confirmarPoi = async function () {
 
 async function _guardarEnServidor(lat, lng, props) {
     try {
-        const res = await fetch('/api/pois/añadir', {
+        const res = await fetch('/api/añadir-poi', {
             method:  'POST',
             headers: { 'Content-Type': 'application/json' },
-            body:    JSON.stringify({ lat, lng, propiedades: props }),
+            body:    JSON.stringify({
+                lat, lon: lng,
+                nombre:    props.Nombre,
+                tipo:      props.tipo,
+                direccion: props['Dirección'],
+                cp:        props.CP,
+                pedania:   props['Pedanía'],
+                telefono:  props['Teléfono'],
+                email:     props.email,
+                url:       props.URL,
+            }),
         });
-        if (!res.ok) { console.error('[poi-manager] Error HTTP', res.status, await res.text()); return false; }
+        if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            console.error('[poi-manager] Error del servidor', res.status, body.error);
+            return false;
+        }
         return true;
     } catch (e) {
         console.error('[poi-manager] Error de red:', e);

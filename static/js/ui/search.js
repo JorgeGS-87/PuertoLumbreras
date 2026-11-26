@@ -154,16 +154,16 @@ function _ejecutarBusqueda(q) {
  * @param {string} q - Consulta completa (p. ej. "Hernán Cortés 3")
  */
 function _buscarPortal(q) {
-    console.log('🔍 Buscando portal:', q);
+    //console.log('🔍 Buscando portal:', q);
     fetch('/api/buscar-portal?q=' + encodeURIComponent(q))
         .then(r => r.json())
         .then(data => {
-            console.log('📍 Respuesta del servidor:', data);
+            //console.log('📍 Respuesta del servidor:', data);
             const resultados = data.resultados || [];
-            console.log(`   ${resultados.length} resultado(s) encontrado(s)`);
+            //console.log(`   ${resultados.length} resultado(s) encontrado(s)`);
             
             if (!resultados.length) {
-                console.log('   Sin portal exacto, recayendo a búsqueda de tramos…');
+                //console.log('   Sin portal exacto, recayendo a búsqueda de tramos…');
                 // Sin portal exacto → recaer en búsqueda de tramos de calle
                 const partes = q.trim().split(/\s+/);
                 partes.pop(); // quitar el número
@@ -226,13 +226,13 @@ function _mostrarResultadosPortales(portales, inputOriginal) {
 
     // Único resultado exacto → zoom directo sin lista
     if (portales.length === 1) {
-        console.log('✅ Portal único encontrado, haciendo zoom automático…', portales[0]);
+        //console.log('✅ Portal único encontrado, haciendo zoom automático…', portales[0]);
         cerrarResultados();
         _zoomAPortal(portales[0]);
         return;
     }
 
-    console.log(`📍 ${portales.length} portales encontrados, mostrando lista…`);
+    //console.log(`📍 ${portales.length} portales encontrados, mostrando lista…`);
     portales.slice(0, 8).forEach(p => {
         const label  = `${_capitalizarVia(p.tipo_vial)} ${_capitalizarVia(p.nombre_via)}`;
         const numero = p.numero ? `, ${p.numero}` : '';
@@ -244,7 +244,7 @@ function _mostrarResultadosPortales(portales, inputOriginal) {
             <span class="msw-resultado-nombre">${label}${numero}</span>
             <span class="msw-resultado-count" style="color:#7f8c8d;font-size:11px;">${cp}</span>`;
         item.onclick = () => {
-            console.log('User seleccionó portal:', p);
+            //console.log('User seleccionó portal:', p);
             document.getElementById('msw-input').value = `${label}${numero}`;
             cerrarResultados();
             _zoomAPortal(p);
@@ -303,7 +303,7 @@ function _mostrarResultadosMixtos(agrupadas, portalesExtra, input) {
  * @param {Object} portal - Objeto portal devuelto por la API
  */
 function _zoomAPortal(portal) {
-    console.log('🎯 _zoomAPortal llamado con:', portal);
+    //console.log('🎯 _zoomAPortal llamado con:', portal);
     
     // Validar coordenadas
     if (!portal.lat || !portal.lon || isNaN(portal.lat) || isNaN(portal.lon)) {
@@ -315,7 +315,7 @@ function _zoomAPortal(portal) {
     if (_markerPortal) { map.removeLayer(_markerPortal); _markerPortal = null; }
     
     const latlng = L.latLng(portal.lat, portal.lon);
-    console.log('📍 Ubicación objetivo:', latlng);
+    //console.log('📍 Ubicación objetivo:', latlng);
     
     _markerPortal = L.marker(latlng, {
         icon: L.divIcon({
@@ -352,7 +352,7 @@ function _zoomAPortal(portal) {
         </div>`, { offset: [0, -20] }
     ).openPopup();
 
-    console.log('🗺️ Haciendo setView a zoom 18…');
+    //console.log('🗺️ Haciendo setView a zoom 18…');
     map.setView(latlng, 18, { animate: true });
 
     // Auto-eliminar tras 8 s
@@ -555,16 +555,16 @@ function cerrarResultados() {
  * @param {number} lon - Longitud del portal
  */
 window._abrirComoLlegarDesdePortal = function (lat, lon) {
-    console.log('🚀 _abrirComoLlegarDesdePortal llamado:', { lat, lon });
+    //console.log('🚀 _abrirComoLlegarDesdePortal llamado:', { lat, lon });
     
     // Limpiar marcador y capa resaltada de búsqueda
     if (_markerPortal)  { 
-        console.log('  Eliminando marcador de portal');
+        //console.log('  Eliminando marcador de portal');
         map.removeLayer(_markerPortal);  
         _markerPortal  = null; 
     }
     if (_capaResaltada) { 
-        console.log('  Eliminando capa resaltada');
+        //console.log('  Eliminando capa resaltada');
         map.removeLayer(_capaResaltada); 
         _capaResaltada = null; 
     }
@@ -572,10 +572,10 @@ window._abrirComoLlegarDesdePortal = function (lat, lon) {
     // Delegar en clickWidgetComoLlegar (map-widgets.js), que gestiona correctamente
     // todas las variables del ámbito de route-manager y el estado del panel MSW.
     const latlng = L.latLng(lat, lon);
-    console.log('  Creado L.latLng:', latlng);
+    //console.log('  Creado L.latLng:', latlng);
     
     if (typeof window.clickWidgetComoLlegar === 'function') {
-        console.log('  ✅ clickWidgetComoLlegar existe, llamando…');
+        //console.log('  ✅ clickWidgetComoLlegar existe, llamando…');
         window.clickWidgetComoLlegar(latlng);
     } else {
         console.error('  ❌ clickWidgetComoLlegar NO EXISTE');

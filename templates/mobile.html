@@ -541,16 +541,28 @@
                  style="cursor:pointer;user-select:none;border-radius:4px;padding:2px 6px;">
                 🚧 Nuevo obstáculo
             </div>
-            <div class="obstaculo-hint">Indica en qué medida bloquea la vía.</div>
+            <div class="obstaculo-hint">Selecciona el color de la barrera.</div>
             <div id="obstaculo-id-hint" style="display:flex;align-items:center;gap:6px;font-size:11px;color:rgba(52,152,219,0.8);margin-bottom:14px;background:rgba(52,152,219,0.08);border:1px dashed rgba(52,152,219,0.3);border-radius:5px;padding:5px 9px;">
                 <span>✏️</span><span>Toca el título para ponerle un ID</span>
             </div>
             <div id="obstaculo-id-error" style="display:none;font-size:12px;color:#e74c3c;background:rgba(231,76,60,0.12);border-radius:4px;padding:5px 8px;margin-bottom:10px;"></div>
+                        <input type="hidden" id="obs-nivel-value" value="1">
             <div class="obstaculo-field">
-                <label class="obstaculo-label">Afectación: <strong id="obstaculo-pct-display" style="color:#f39c12;">50%</strong></label>
-                <input type="range" id="obstaculo-pct" min="0" max="100" value="50" class="obstaculo-slider"
-                    oninput="const v=this.value,c=v<33?'#27ae60':v<66?'#f39c12':'#e74c3c';document.getElementById('obstaculo-pct-display').textContent=v+'%';document.getElementById('obstaculo-pct-display').style.color=c;this.style.accentColor=c;">
-                <div class="obstaculo-slider-marks"><span>0% Sin bloqueo</span><span>50%</span><span>100% Corte total</span></div>
+                <label class="obstaculo-label">Nivel de impacto</label>
+                <div style="display:flex;gap:6px;margin-top:4px;">
+                    <button id="obs-nivel-btn-1" type="button" onclick="_seleccionarNivelObs(1)"
+                        style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;border:2px solid #f1c40f;background:#f1c40f;color:#333;cursor:pointer;font-weight:700;">
+                        <strong>🟡 Amarillo</strong><br><span style="font-size:10px;">Precaución (+1)</span>
+                    </button>
+                    <button id="obs-nivel-btn-2" type="button" onclick="_seleccionarNivelObs(2)"
+                        style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;border:2px solid #ddd;background:#f8f9fa;color:#555;cursor:pointer;">
+                        <strong>🟠 Naranja</strong><br><span style="font-size:10px;">Peligro (+2)</span>
+                    </button>
+                    <button id="obs-nivel-btn-3" type="button" onclick="_seleccionarNivelObs(3)"
+                        style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;border:2px solid #ddd;background:#f8f9fa;color:#555;cursor:pointer;">
+                        <strong>🔴 Rojo</strong><br><span style="font-size:10px;">Bloqueado (+3)</span>
+                    </button>
+                </div>
             </div>
             <div class="obstaculo-footer">
                 <button class="obstaculo-btn-cancel" onclick="cerrarObstaculoModalMobile()">Cancelar</button>
@@ -580,13 +592,23 @@
                     <input id="ev-duracion" type="number" min="0.5" max="72" step="0.5" value="2">
                 </div>
                 <div class="ev-field">
-                    <label>👥 Afluencia <span id="ev-afluencia-label" style="color:#8e44ad;font-weight:700;margin-left:6px;">50%</span></label>
-                    <div class="ev-slider-wrap">
-                        <span style="font-size:12px;color:#aab0b7;">Baja</span>
-                        <input id="ev-afluencia" type="range" min="0" max="100" value="50"
-                            oninput="const a=this.value,color=a<33?'#2980b9':a<66?'#f39c12':'#e74c3c';document.getElementById('ev-afluencia-label').textContent=a+'%';document.getElementById('ev-afluencia-label').style.color=color;this.style.accentColor=color;">
-                        <span style="font-size:12px;color:#aab0b7;">Alta</span>
+                    <label>🚦 Nivel de impacto en la vía</label>
+                    <input type="hidden" id="ev-nivel-value" value="1">
+                    <div style="display:flex;gap:6px;margin-top:6px;">
+                        <button id="ev-nivel-btn-1" type="button" onclick="_seleccionarNivelEvento(1)"
+                            style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;border:2px solid #f1c40f;background:#f1c40f;color:#333;cursor:pointer;font-weight:700;">
+                            <strong>🟡 Amarillo</strong><br><span style="font-size:10px;">Precaución (+1)</span>
+                        </button>
+                        <button id="ev-nivel-btn-2" type="button" onclick="_seleccionarNivelEvento(2)"
+                            style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;border:2px solid #e2e8f0;background:#f1f5f9;color:#374151;cursor:pointer;">
+                            <strong>🟠 Naranja</strong><br><span style="font-size:10px;">Peligro (+2)</span>
+                        </button>
+                        <button id="ev-nivel-btn-3" type="button" onclick="_seleccionarNivelEvento(3)"
+                            style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;border:2px solid #e2e8f0;background:#f1f5f9;color:#374151;cursor:pointer;">
+                            <strong>🔴 Rojo</strong><br><span style="font-size:10px;">Bloqueado (+3)</span>
+                        </button>
                     </div>
+                    <div id="ev-nivel-desc" style="font-size:11px;margin-top:6px;color:#f1c40f;font-weight:600;text-align:center;"></div>
                 </div>
             </div>
             <div class="ev-footer">
@@ -789,6 +811,7 @@
     <script src="{{ url_for('static', filename='js/vendor/proj4.js') }}"></script>
     <script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/vendor/jspdf.umd.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui/alert.js') }}"></script>
 
     <script src="{{ url_for('static', filename='js/map/projection-utils.js') }}"></script>
     <script src="{{ url_for('static', filename='js/map/map-config.js') }}"></script>

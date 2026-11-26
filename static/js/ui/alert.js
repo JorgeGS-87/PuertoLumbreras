@@ -223,6 +223,8 @@
 
         // Fallo al cargar un recurso (script, css, img, etc.)
         if (objetivo && objetivo !== window && objetivo.tagName) {
+            // Las teselas fallan sin conexión: map-config.js ya activa el modo offline
+            if (objetivo.classList && objetivo.classList.contains('leaflet-tile')) return;
             var url = objetivo.src || objetivo.href || '(desconocido)';
             window.aviso(
                 'No se pudo cargar un recurso (' + objetivo.tagName.toLowerCase() + ')',
@@ -257,11 +259,13 @@
         var _fetchOriginal = window.fetch;
         var fetchConAviso = function (recurso, opciones) {
             var url = (typeof recurso === 'string') ? recurso : (recurso && recurso.url) || '(desconocido)';
+            var silencioso = !!(opciones && opciones.silencioso);
+            if (url.indexOf('/api/status') !== -1) return _fetchOriginal.apply(this, arguments);
 
             return _fetchOriginal.apply(this, arguments).then(function (respuesta) {
                 // 401 = "no autenticado". En esta app es el estado normal de
                 // un Invitado (p.ej. /api/auth/me), no un fallo real: lo ignoramos.
-                if (!respuesta.ok && respuesta.status !== 401) {
+                if (!respuesta.ok && respuesta.status !== 401 && !silencioso) {
                     // Clonamos la respuesta para poder leer el cuerpo sin
                     // "consumirlo" — el código que llamó a fetch sigue
                     // pudiendo leer la respuesta original con normalidad.
@@ -285,12 +289,14 @@
                 }
                 return respuesta;
             }, function (error) {
-                window.aviso(
-                    'No se pudo conectar con el servidor',
-                    url,
-                    'Error de conexión',
-                    0
-                );
+                if (!silencioso) {
+                    window.aviso(
+                        'No se pudo conectar con el servidor',
+                        url,
+                        'Error de conexión',
+                        0
+                    );
+                }
                 throw error;
             });
         };

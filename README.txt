@@ -20,32 +20,69 @@ INSTALACIÓN (solo la primera vez)
    ├── start_server.bat
    ├── stop_server.bat
    ├── README.txt
+   ├── .env                    <- se crea automáticamente en el primer setup.bat
    ├── templates/
    │   └── index.html
    └── static/
        ├── css/
-       │   └── leaflet.css        <- descargado por setup.bat
+       │   └── leaflet.css     <- descargado por setup.bat
        ├── js/
-       │   └── vendor/            <- descargado por setup.bat
-       │       ├── leaflet.js
-       │       ├── proj4.js
-       │       ├── chart.umd.min.js
-       │       ├── jspdf.umd.min.js
-       │       └── images/
-       │           ├── marker-icon.png
-       │           ├── marker-icon-2x.png
-       │           └── marker-shadow.png
-       └── data/                  <- se crea automáticamente
+       │   └── vendor/         <- descargado por setup.bat
+       └── data/               <- se crea automáticamente
 
-2. Asegurate de que MongoDB esta en ejecucion ANTES de ejecutar setup.bat
+2. Asegúrate de que MongoDB está en ejecución ANTES de ejecutar setup.bat
    Puedes iniciarlo con:  net start MongoDB
    O desde el Administrador de servicios de Windows.
 
 3. Ejecuta setup.bat
-   - Crea el entorno virtual Python
-   - Instala todas las dependencias (incluyendo pymongo y bcrypt)
-   - Descarga las librerias JS a static/js/vendor/ (requiere internet solo esta vez)
+
+   El instalador ahora comprueba automáticamente tu versión de Python:
+
+   - Si tienes Python 3.10 o 3.11 instalado, los usa directamente.
+   - Si NO tienes Python instalado, o solo tienes una versión
+     incompatible (por ejemplo 3.9, 3.12 o 3.13), te avisará y te
+     preguntará si quieres que instale automáticamente Python 3.11.9
+     (instalación solo para tu usuario, sin necesidad de permisos de
+     administrador). Si aceptas, lo descarga e instala sin más pasos
+     manuales.
+   - Si prefieres instalarlo tú mismo, descárgalo de
+     https://www.python.org/downloads/ (versión 3.10 o 3.11) marcando
+     la casilla "Add python.exe to PATH" durante la instalación, y
+     vuelve a ejecutar setup.bat.
+
+   ¿Por qué solo 3.10/3.11? Las versiones de numpy, shapely y
+   geopandas que usa este proyecto no publican paquetes precompilados
+   para Windows fuera de ese rango. Con otra versión de Python, pip
+   intenta compilarlos desde el código fuente y falla si no tienes un
+   compilador C instalado (error típico: "Failed to build numpy" o
+   "Cannot import 'setuptools.build_meta'").
+
+   Una vez la versión de Python es correcta, setup.bat:
+   - Crea el entorno virtual Python (venv)
+   - Instala todas las dependencias de requirements.txt
+   - Genera el archivo .env con una clave de sesión segura (si no existe)
+   - Descarga las librerías JS a static/js/vendor/
    - Verifica que MongoDB responde en localhost:27017
+
+
+ARCHIVO .env
+-------------
+setup.bat genera automáticamente un archivo .env en la raíz del
+proyecto con esta estructura:
+
+   FLASK_SECRET_KEY=<clave aleatoria generada automáticamente>
+   FLASK_DEBUG=false
+   FLASK_HOST=127.0.0.1
+   FLASK_PORT=5000
+
+Este archivo NO debe subirse a ningún repositorio compartido — contiene
+la clave que protege las sesiones de los usuarios. Si necesitas exponer
+el servidor en la red local (por ejemplo, para que otros dispositivos
+del edificio accedan), cambia FLASK_HOST a 0.0.0.0 en este archivo.
+
+Si alguna vez pierdes o regeneras FLASK_SECRET_KEY, todos los usuarios
+con sesión activa en ese momento se desconectarán una vez — es un
+efecto secundario esperado, no un error.
 
 
 MONGODB — BASE DE DATOS DE USUARIOS
@@ -132,23 +169,3 @@ NOTAS
 - Si cambias la capa de vias, vuelve a configurar los atributos de ruta
 - La base de datos MongoDB se llama "georuta" (coleccion: "usuarios")
 - Para hacer copia de seguridad de usuarios: mongodump --db georuta
-
-INSTALACIÓN EN WINDOWS (NOTAS)
---------------------------------
-- `geopandas` y sus dependencias binarios funcionan mejor instalándolos
-   desde conda (conda-forge). Recomendado:
-      1) Instala Miniconda/Anaconda
-      2) Crea un entorno: `conda create -n georuta python=3.10`
-      3) Activa: `conda activate georuta`
-      4) Instala geopandas y dependencias: `conda install -c conda-forge geopandas`
-   Alternativamente, en entornos `venv` pueden ser necesarios ruedas precompiladas.
-
-- Si quieres exponer la aplicación a tu móvil para pruebas, usa Cloudflare Tunnel
-   (`cloudflared`). Descarga `cloudflared.exe` desde:
-      https://github.com/cloudflare/cloudflared/releases/latest
-   Renómbralo a `cloudflared.exe` y colócalo en la carpeta del proyecto.
-   Usa `start_mobile.bat` para arrancar el servidor y el túnel.
-
-- `setup.bat` instala `wheel` para facilitar la instalación de paquetes con
-   componentes binarios. Si la instalación de dependencias falla por paquetes
-   geoespaciales en Windows, considera usar conda para esos paquetes.

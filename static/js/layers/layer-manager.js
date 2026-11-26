@@ -168,7 +168,7 @@ function eliminarCapa(tipo) {
                     window.aviso('Capa eliminada', '', 'Capa eliminada');
                 }
 
-                populateTableLayerSelect();
+                if (typeof populateTableLayerSelect === 'function') populateTableLayerSelect();
             })
             .catch(err => {
                 window.aviso('No se pudo eliminar la capa', err.message, 'Error');
@@ -240,7 +240,7 @@ function cargarEnMapa(tipo, mostrarLoader = false) {
 
                 const chk = document.getElementById('check-vias'); if (chk) chk.checked = true;
                 populateAttributeDropdownVias(geojson);
-                populateTableLayerSelect();
+                if (typeof populateTableLayerSelect === 'function') populateTableLayerSelect();
                 const btnTablaVias = document.getElementById('btn-tabla-vias'); if (btnTablaVias) btnTablaVias.disabled = false;
 
                 if (mostrarLoader && window.GeoLoader) window.GeoLoader.progress(90);
@@ -284,7 +284,7 @@ function cargarEnMapa(tipo, mostrarLoader = false) {
 
                 const chk = document.getElementById('check-puntos'); if (chk) chk.checked = true;
                 populateAttributeDropdownPuntos(geojson);
-                populateTableLayerSelect();
+                if (typeof populateTableLayerSelect === 'function') populateTableLayerSelect();
                 const btnTablaPuntos = document.getElementById('btn-tabla-puntos'); if (btnTablaPuntos) btnTablaPuntos.disabled = false;
                 _actualizarDescriptorPuntos(geojson);
             }
@@ -318,6 +318,13 @@ function toggleLayerVisibility(tipo, visible) {
         poisManuales.filter(Boolean).forEach(poi => {
             if (!poi.marker) return;
             visible ? map.addLayer(poi.marker) : map.removeLayer(poi.marker);
+        });
+    } else if (tipo === 'eventos') {
+        if (typeof eventos === 'undefined') return;
+        const fn = visible ? 'addLayer' : 'removeLayer';
+        eventos.filter(Boolean).forEach(ev => {
+            if (ev.poligono) map[fn](ev.poligono);
+            if (ev.label)    map[fn](ev.label);
         });
     }
 }

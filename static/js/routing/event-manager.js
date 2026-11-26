@@ -27,7 +27,7 @@ let _eventosExportHandle = null;
 /** true mientras el admin está dibujando un polígono nuevo. */
 let _modoEvento = false;
 // Alias global para que map-widgets.js pueda consultarlo
-Object.defineProperty(window, '_modoEvento', {
+Object.defineProperty(window, '_activeMapClickMode', {
     get: () => _modoEvento,
     set: v  => { _modoEvento = v; }
 });
@@ -419,6 +419,8 @@ window._eventoClickHandler = function (e) {
 
     return true; // consumido: route-manager no procesará este clic
 };
+
+window._activeMapClickHandler = window._eventoClickHandler;
 
 /**
  * Cierra el polígono con clic derecho y abre el modal de atributos.
@@ -1064,7 +1066,7 @@ window.obtenerPenalizacionEventos = function (s, e, fechaEfectiva) {
         // factor = 1 / (1 - afluencia * 0.99)
         const factor = 1.0 / (1.0 - Math.min(ev.afluencia, 0.99) * 0.99);  // ev.afluencia ES obstruccion (0-1)
         if (factor > factorMax) factorMax = factor;
-        console.log(`[event-manager] Evento "${ev.nombre}" activo, factor ${factor} para segmento ${s}→${e}`);
+        //console.log(`[event-manager] Evento "${ev.nombre}" activo, factor ${factor} para segmento ${s}→${e}`);
     }
 
     return factorMax;
@@ -1108,12 +1110,8 @@ function _puntoDentroDePoligono(punto, vertices) {
     const MAX_INTENTOS = 20;
     let intentos = 0;
 
-    function intentarParchear() {
-        if (typeof _calcularPesosAristas !== 'function') {
-            if (++intentos < MAX_INTENTOS) setTimeout(intentarParchear, 150);
-            else console.warn('[event-manager] No se pudo parchear _calcularPesosAristas.');
-            return;
-        }
+    function parchear() {
+        if (typeof _calcularPesosAristas !== 'function' || _calcularPesosAristas._conEventos) return;
 
         const _original = _calcularPesosAristas;
 
@@ -1131,7 +1129,7 @@ function _puntoDentroDePoligono(punto, vertices) {
             return pesos.map(p => {
                 const factorEvento = window.obtenerPenalizacionEventos(p.s, p.e, fechaEfectiva);
                 if (factorEvento === 1.0) return p;
-                console.log(`[event-manager] Penalizando segmento ${p.s}→${p.e} con factor ${factorEvento}`);
+                //console.log(`[event-manager] Penalizando segmento ${p.s}→${p.e} con factor ${factorEvento}`);
                 return {
                     ...p,
                     peso:       p.peso       * factorEvento,
@@ -1141,12 +1139,17 @@ function _puntoDentroDePoligono(punto, vertices) {
             });
         };
 
-        window._calcularPesosAristas = _calcularPesosAristas = patched;
+        patched._conEventos = true;
 
+        window._calcularPesosAristas = _calcularPesosAristas = patched;
         console.log('[event-manager] ✅ _calcularPesosAristas parcheada con penalización de eventos.');
     }
 
-    setTimeout(intentarParchear, 100);
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', parchear, { once: true });
+    } else {
+        parchear();
+    }
 })();
 
 // ── Nota sobre clicks ────────────────────────────────────────────────────────
@@ -1183,55 +1186,4 @@ function _reposicionarPanelEventos() {
     } else {
         iniciar();
     }
-})();
-
-// ── Visibilidad de la capa de eventos (checkbox del panel izquierdo) ──────────
-
-/**
- * Muestra u oculta todos los polígonos/etiquetas de eventos en el mapa.
- * Se engancha al sistema genérico toggleLayerVisibility('eventos', checked)
- * parcheándolo una vez que el script que lo define haya cargado.
- */
-(function _parchearToggleEventos() {
-    const MAX = 20;
-    let intentos = 0;
-
-    function intentar() {
-        if (typeof toggleLayerVisibility !== 'function') {
-            if (++intentos < MAX) setTimeout(intentar, 150);
-            return;
-        }
-        const _orig = toggleLayerVisibility;
-        window.toggleLayerVisibility = function(capa, visible) {
-            if (capa === 'eventos') {
-                eventos.filter(Boolean).forEach(ev => {
-                    if (visible) {
-                        if (!map.hasLayer(ev.poligono)) map.addLayer(ev.poligono);
-                        if (!map.hasLayer(ev.label))   map.addLayer(ev.label);
-                    } else {
-                        if (map.hasLayer(ev.poligono)) map.removeLayer(ev.poligono);
-                        if (map.hasLayer(ev.label))    map.removeLayer(ev.label);
-                    }
-                });
-                return;
-            }
-            return _orig(capa, visible);
-        };
-        console.log('[event-manager] ✅ toggleLayerVisibility parcheada para eventos.');
-    }
-    setTimeout(intentar, 100);
-})();
-
-// ── Refrescar panel izquierdo al cambiar de rol (login/logout) ───────────────
-(function _observarRol() {
-    let _rolActual = window._userRol;
-    Object.defineProperty(window, '_userRol', {
-        get: () => _rolActual,
-        set: v  => {
-            _rolActual = v;
-            // Actualizar visibilidad de layer-item e import/export sin esperar eventos
-            _actualizarListaEventos();
-        },
-        configurable: true,
-    });
 })();

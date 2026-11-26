@@ -75,7 +75,7 @@ window._rt = (function () {
         } else {
             setTimeout(() => _actualizarBadgeWS('stub'), 0);
         }
-        return { on: () => {}, emit: () => {}, connected: false, stub: true };
+        return { on: () => {}, emit: () => {}, reconnect: () => {}, connected: false, stub: true };
     }
 
     // Badge inicial mientras intenta conectar
@@ -146,6 +146,10 @@ window._rt = (function () {
         },
         emit(evento, datos) {
             socket.emit(evento, datos);
+        },
+        reconnect() {
+            socket.disconnect();
+            socket.connect();
         },
     };
 
@@ -406,9 +410,10 @@ function _actualizarBotonCompartida(activo) {
  */
 
 (function _parchearObstaculos() {
-    function _intentar() {
-        if (typeof crearObstaculo !== 'function' || typeof eliminarObstaculo !== 'function') {
-            setTimeout(_intentar, 150);
+    function parchear() {
+        if (typeof crearObstaculo !== 'function' || typeof eliminarObstaculo !== 'function'
+            || typeof limpiarObstaculos !== 'function') {
+            console.warn('[realtime] route-manager no cargado: la capa compartida no emitirá por WS.');
             return;
         }
 
@@ -418,18 +423,15 @@ function _actualizarBotonCompartida(activo) {
             if (!window._capaCompartidaActiva) {
                 return _origCrear.apply(this, arguments);
             }
-            // Emitir al servidor; el servidor responde con obs_compartido_nuevo
-            // que incluirá el bdId. Mientras tanto creamos localmente con bdId=null
-            // y lo actualizamos cuando llegue la confirmación.
+            // La creación visual la hace _recibirObstaculoCompartido cuando el
+            // servidor devuelve obs_compartido_nuevo (también al emisor).
             _rt.emit('obs_compartido_crear', {
-                obs_id:  obsId || null,
-                lat:     latlng.lat,
-                lng:     latlng.lng,
-                nivel:   _nivelObs(obstruccion),  // nivel 1-4, que es lo que guarda el servidor
-                portal:  portal || '',
+                obs_id: obsId || null,
+                lat:    latlng.lat,
+                lng:    latlng.lng,
+                nivel:  _nivelObs(obstruccion),
+                portal: portal || '',
             });
-            // La creación visual la hace _recibirObstaculoCompartido cuando
-            // el servidor nos devuelve obs_compartido_nuevo (incluido a nosotros mismos)
         };
 
         // ── eliminarObstaculo ──
@@ -441,11 +443,9 @@ function _actualizarBotonCompartida(activo) {
             const obs = obstaculos[index];
             if (!obs) return;
             if (obs._bdId) {
-                // Emitir al servidor; la eliminación visual la gestiona obs_compartido_eliminado
                 _rt.emit('obs_compartido_eliminar', { id: obs._bdId });
             } else {
-                // Sin bdId (raro): eliminar solo localmente
-                _origEliminar.apply(this, arguments);
+                _origEliminar.apply(this, arguments);   // sin bdId: solo local
             }
         };
 
@@ -455,17 +455,15 @@ function _actualizarBotonCompartida(activo) {
             if (!window._capaCompartidaActiva) {
                 return _origLimpiar.apply(this, arguments);
             }
-            // Emitir eliminación de cada obstáculo compartido
             obstaculos.filter(Boolean).forEach(obs => {
                 if (obs._bdId) _rt.emit('obs_compartido_eliminar', { id: obs._bdId });
             });
-            // Limpiar visualmente de inmediato (no esperamos confirmación WS)
             _origLimpiar.apply(this, arguments);
             _obsCompartidosMap.clear();
         };
 
         // ── _moverObstaculoA ──
-        const _origMover = window._moverObstaculoA || function(){};
+        const _origMover = window._moverObstaculoA || function () {};
         window._moverObstaculoA = function (idx, nuevaLatlng) {
             _origMover.apply(this, arguments);
             if (!window._capaCompartidaActiva) return;
@@ -480,25 +478,14 @@ function _actualizarBotonCompartida(activo) {
             });
         };
 
-        // ── cambiarNivelObstaculo (cambio de nivel desde popup o lista) ──
-        const _origCambiarNivel = window.cambiarNivelObstaculo || function(){};
-        window.cambiarNivelObstaculo = function (idx, nivel) {
-            _origCambiarNivel.apply(this, arguments);
-            if (!window._capaCompartidaActiva) return;
-            const obs = obstaculos[idx];
-            if (!obs || !obs._bdId) return;
-            _rt.emit('obs_compartido_mover', {
-                id:     obs._bdId,
-                lat:    obs.latlng.lat,
-                lng:    obs.latlng.lng,
-                nivel:  nivel,  // ya viene como 1-4 desde el caller
-                portal: obs.portal || '',
-            });
-        };
-
         console.log('[realtime] ✅ Obstáculos parcheados para capa compartida.');
     }
-    setTimeout(_intentar, 200);
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', parchear, { once: true });
+    } else {
+        parchear();
+    }
 })();
 
 // ==================== AUTO-REACTIVAR CAPA COMPARTIDA AL RECARGAR ====================

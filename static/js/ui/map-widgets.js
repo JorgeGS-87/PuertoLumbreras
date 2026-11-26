@@ -452,8 +452,8 @@ document.addEventListener('DOMContentLoaded', function () {
     map.on('click', function (e) {
         // Si algún modo especial está activo, ceder el clic a su handler
         // Orden de prioridad: evento > obstáculo > ruta > chincheta
-        if (typeof window._eventoClickHandler === 'function' && window._modoEvento) {
-            window._eventoClickHandler(e);
+        if (typeof window._activeMapClickHandler === 'function' && window._activeMapClickMode) {
+            window._activeMapClickHandler(e);
             return;
         }
         // En móvil, no crear chincheta si se está moviendo un obstáculo
@@ -545,7 +545,10 @@ document.addEventListener('DOMContentLoaded', function () {
     function intentar() {
         const tieneObs = typeof activarModoObstaculo   === 'function';
         const tieneEv  = typeof activarModoEvento      === 'function';
-        if (!tieneObs || !tieneEv) { setTimeout(intentar, 150); return; }
+        if (!tieneObs || !tieneEv) {
+            console.warn('[map-widgets] activarModoObstaculo/Evento no disponibles: exclusión mutua desactivada.');
+            return;
+        }
 
         // Guardar originales
         window._origActivarObs     = activarModoObstaculo;
@@ -604,8 +607,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Esperar a que los scripts de obstáculos y eventos hayan cargado
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => setTimeout(intentar, 300));
+        document.addEventListener('DOMContentLoaded', intentar, { once: true });
     } else {
-        setTimeout(intentar, 300);
+        intentar();
     }
 })();

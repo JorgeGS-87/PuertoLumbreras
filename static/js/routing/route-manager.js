@@ -935,12 +935,6 @@ map.on('click', function (e) {
         return;
     }
 
-    // Nuevo POI manual (solo si NO estamos esperando origen/destino)
-    if (modoPoi && !window._esperandoOrigen && !window._esperandoDestino) {
-        _onMapClickPoi(e.latlng);
-        return;
-    }
-
     if (modoActual !== 'ruta' && !window._esperandoOrigen && !window._esperandoDestino) return;
 
     if (window._esperandoOrigen) {
@@ -1048,12 +1042,23 @@ function calcularRuta(forzar = false) {
         ? obtenerCoeficiente(fechaEfectiva)
         : 1.0;
 
-    // Construir el array de pesos a enviar al backend.
-    // Solo enviamos segmentos Momento (factor temporal por hora/día).
-    // Los eventos se envían como factor_eventos_global: el backend lo aplica al tiempo total.
+    // Momento: se envía solo el FACTOR de congestión de cada segmento afectado.
+    // El servidor lo multiplica por su propio peso (no se envían pesos absolutos).
     let pesosEnvio = [];
-    if (Array.isArray(pesos) && window.estadoTemporal?.activo) {
-        pesosEnvio = pesos.filter(p => p.peso !== p.pesoBase);
+    if (window.estadoTemporal?.activo && typeof window.obtenerFactorMomentoParaSegmento === 'function') {
+        const geoM = window.currentViasGeoJSON;
+        for (const feat of (geoM?.features || [])) {
+            const lineas = feat.geometry?.type === 'MultiLineString'
+                ? feat.geometry.coordinates : [feat.geometry?.coordinates || []];
+            for (const linea of lineas) {
+                for (let i = 0; i < linea.length - 1; i++) {
+                    const s = [linea[i][0],     linea[i][1]];
+                    const e = [linea[i + 1][0], linea[i + 1][1]];
+                    const f = window.obtenerFactorMomentoParaSegmento(s, e);
+                    if (f > 1.0) pesosEnvio.push({ s, e, factor_momento: f });
+                }
+            }
+        }
     }
 
     // Calcular factor de evento global: factor máximo sobre todos los segmentos de la capa de vías.
@@ -1087,7 +1092,7 @@ function calcularRuta(forzar = false) {
         pesos:                 pesosEnvio,
         factor_eventos_global: factorEventosGlobal,
         coef_temporal:         coefTemporal,
-        momento_activo:  window.estadoTemporal?.activo || false,
+        momento_activo: false,   // el factor de Momento ya viaja en `pesos`
         momento_dia:     window.estadoTemporal?.dia     || 1,
         momento_hora:    window.estadoTemporal?.hora    || 12,
         modo_tiempo:     window._modoTiempo || 'ahora',
@@ -2667,15 +2672,6 @@ function desactivarModoPoi() {
 // Se engancha en el map-click handler global (en map-config.js).
 // Exportamos window._modoPoiActivo para que map-config pueda comprobarlo.
 Object.defineProperty(window, '_modoPoiActivo', { get: () => modoPoi });
-
-function _onMapClickPoi(latlng) {
-    if (!modoPoi) return false;
-    _poiLatlngPendiente = latlng;
-    _abrirModalPoi();
-    return true;   // consumido
-}
-// Registro: añadir al dispatcher global si existe, o exponer globalmente
-window._onMapClickPoi = _onMapClickPoi;
 
 // ── Modal de creación de POI ──────────────────────────────────────────
 function _abrirModalPoi() {

@@ -188,7 +188,8 @@ async function _restaurarObstaculos(lista) {
  * Esto se llama UNA VEZ al cargar el módulo.
  */
 function _parchearCerrarSesion() {
-    if (typeof cerrarSesion !== 'function') return;
+    if (typeof cerrarSesion !== 'function' || window._cerrarSesionParcheada) return;
+    window._cerrarSesionParcheada = true;
 
     const _cerrarSesionOriginal = cerrarSesion;
 
