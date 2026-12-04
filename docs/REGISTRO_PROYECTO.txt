@@ -1,0 +1,359 @@
+================================================================================
+REGISTRO DEL PROYECTO GEORUTA
+Visor GIS de rutas de emergencia sísmica - Puerto Lumbreras (TFT, ETSIGCT/UPM)
+Repositorio: https://github.com/JorgeGS-87/PuertoLumbreras
+Última actualización de este fichero: 04/12/2026
+================================================================================
+
+CÓMO SE USA ESTE REGISTRO
+  - Es un diario: se AÑADEN entradas al final de cada bloque de trabajo; lo
+    anterior no se reescribe (si algo cambia, se añade una entrada nueva que lo
+    corrige y se enlaza con la anterior).
+  - Sirve para no repetir errores y para recuperar ideas ya planteadas.
+  - Se guarda en el repositorio (carpeta docs/) para que viaje con el código.
+
+ETIQUETAS
+  [HECHO]      Cambio entregado y aplicado.
+  [VERIFICADO] Lo has probado y has pegado la salida (o lo comprobó un script).
+  [ENTREGADO]  Lo propuse o entregué, pero no consta que lo aplicaras o probaras.
+  [ERROR-MIO]  Fallo mío (instrucción, diagnóstico o comando incorrectos).
+  [ERROR-COD]  Fallo del código o del entorno, hallado durante el trabajo.
+  [ERROR-USR]  Fallo al aplicar un cambio (p. ej. pegado en el sitio equivocado).
+  [DECISION]   Decisión tomada.
+  [CAMBIO]     Cambio de parecer respecto a algo dicho antes.
+  [IDEA]       Idea planteada (se haya hecho o no).
+  [PENDIENTE]  Falta por hacer o por decidir.
+  [NOTA]       Contexto útil.
+
+================================================================================
+SESIÓN 1 - septiembre 2026 - Auditoría y seguridad crítica
+================================================================================
+[NOTA]   Auditoría completa: 27 problemas en 5 niveles.
+           Nivel 1 seguridad crítica: bypass de autenticación, debug con red,
+             clave secreta efímera, endpoints sin protección, Zip Slip,
+             credenciales y cadenas de conexión escritas en el código.
+           Nivel 2 fallos funcionales: POIs rotos, /api/auth/actualizar
+             inexistente, WebSocket sin validar.
+           Nivel 3 arquitectura: estado global sin protección, app.py de ~2.500
+             líneas, CSS duplicado, parches en caliente con setTimeout.
+           Nivel 4 rendimiento: ajuste a nodo O(n), bucle de obstáculos sin
+             límite, Matplotlib no seguro entre hilos, ficheros temporales.
+           Nivel 5 mantenimiento: sin logging, errores filtrados al cliente,
+             fugas de memoria, restos de depuración, dependencias sin uso,
+             API de Shapely obsoleta, cero tests.
+[DECISION] Orden por gravedad: #1 -> #4 -> #8 -> #2/#3 -> #5 -> #7.
+[HECHO]  #1 Bypass de autenticación. Con MongoDB caído, cualquier petición con
+         usuario "admin" recibía rol admin sin contraseña. Ahora solo invitado.
+[HECHO]  #4 Endpoints que modifican datos protegidos con el decorador
+         _requiere_rol.
+[HECHO]  #8 POIs: había dos implementaciones competidoras que llamaban a
+         endpoints inexistentes. Se unificó en poi-manager.js, geocodificación
+         con portales locales primero y Nominatim de respaldo, y el modo de clic
+         de POIs quedó separado del de eventos.
+[HECHO]  #2/#3 Configuración por .env: FLASK_SECRET_KEY, FLASK_DEBUG, FLASK_HOST,
+         FLASK_PORT; cookies HttpOnly, SameSite y Secure.
+[HECHO]  #5 Zip Slip y zip bomb: _extraer_zip_seguro en los 6 puntos de
+         extracción; limpieza de ficheros de exportación (after_this_request).
+[ERROR-COD] capasDarranque(): el bloque de carga de POIs estaba dentro del except
+         de las vías, así que los POIs solo cargaban si las vías fallaban.
+         Corregido.
+[HECHO]  #7 MongoDB con autenticación: usuarios admin.mongo_root (root) y
+         georuta.georuta_app (readWrite solo en georuta); authorization
+         enabled; URI y base de datos leídas de variables de entorno.
+[HECHO]  Entorno: Python 3.11.9 (numpy/shapely/geopandas fallaban con 3.13 y
+         3.9). shapely==2.1.3 no existe: corregido a 2.1.2. setup.bat
+         reescrito (detecta Python, ofrece instalar 3.11.9, genera .env).
+[DECISION] admin/admin1234 se mantiene de momento: se entregará el rol admin a
+         un contacto del ayuntamiento y se creará una cuenta UPM permanente.
+
+================================================================================
+SESIÓN 2 - hasta el 15/10/2026 - Estado, validación y blueprints
+================================================================================
+[HECHO]  #11 Estado global en state.py con candados (_vias_lock, _puntos_lock,
+         _pois_shp_lock).
+[HECHO]  #16/#17 Validación de /api/calcular-ruta: máx. 500 obstáculos y 20.000
+         pesos; tipo de vehículo; coordenadas numéricas y en rango; radio 1-500
+         m; nivel 1-3; pesos y factores acotados.
+[ERROR-COD] modoPoi: la declaración se perdió en una limpieza y quedaron
+         referencias (ReferenceError). Restaurada.
+[ERROR-COD] fiona 1.10+ es incompatible con geopandas 0.13.2: fijado
+         fiona==1.9.6.
+[HECHO]  #12 app.py (~2.500 líneas) pasa a ~100 líneas de arranque y 12
+         blueprints, en 9 pasos.
+[NOTA]   Reglas que se descubrieron: "global state.X" no es sintaxis válida;
+         _col_usuarios se lee siempre como auth_utils._col_usuarios; hay que
+         usar url_for con prefijo de blueprint; db y socketio se crean en
+         extensions.py sin app.
+[HECHO]  #13 CSS duplicado eliminado de styles.css.
+[ERROR-COD] @keyframes slideDown definido dos veces con transformaciones
+         distintas. El primero pasó a slideDownCentered.
+[ERROR-COD] matplotlib.use('Agg') se llamaba después de importar pyplot.
+
+================================================================================
+SESIÓN 3 - octubre a noviembre 2026 - Robustez, rendimiento y calidad
+================================================================================
+--- Frontend y cuentas -------------------------------------------------------
+[HECHO]  #14 Parches en caliente. Hallados 3 fallos reales: cerrarSesion se
+         envolvía de nuevo en cada cambio de rol (varios diálogos de guardado);
+         cambiar el nivel de un obstáculo emitía dos veces por WebSocket;
+         los botones de POI no aparecían tras iniciar sesión.
+         [VERIFICADO por script de revisión del código; prueba funcional no
+         confirmada]
+[HECHO]  #9 Creado PATCH /api/auth/actualizar. Además el cambio de contraseña
+         siempre fallaba: el cliente enviaba password_actual/password_nueva y
+         el servidor leía otros nombres. [ENTREGADO; prueba funcional no
+         confirmada]
+[HECHO]  #10 Validación de los 3 handlers WebSocket (coordenadas finitas y en el
+         recuadro de Murcia, nivel 1-3, id numérico, longitudes). El socket
+         copia la sesión al conectar: se reconecta al cambiar el rol.
+         [ENTREGADO; prueba con datos malformados NO ejecutada]
+
+--- Seguridad OGC ------------------------------------------------------------
+[HECHO]  WMS/WFS: TYPENAME validado contra lista cerrada (antes entraba en
+         nombres de elementos XML), texto escapado, valores de atributos
+         escapados (un "&" en un nombre de POI rompía el GML), errores WFS con
+         el espacio de nombres declarado, sin mensajes internos. [VERIFICADO]
+[HECHO]  Matplotlib seguro entre hilos (Figure en vez de pyplot). [VERIFICADO]
+[ERROR-COD] WMS: las vías llevan coordenada Z y zip(*line.coords) fallaba con
+         "too many values to unpack". Corregido. [VERIFICADO: imagen correcta]
+
+--- Rendimiento --------------------------------------------------------------
+[HECHO]  #18 Prefiltro por caja envolvente en el bucle obstáculos x aristas:
+         10 obstáculos pasaron de 16,87 s a tiempos de base. [VERIFICADO]
+[HECHO]  #15 Ajuste al nodo más cercano con cKDTree: 569 ms -> 0,03 ms por
+         consulta; ruta sin obstáculos 1,55 s -> 280-485 ms. Equivalencia con
+         el método antiguo 42/42. [VERIFICADO]
+[CAMBIO] Propuse un tercer paso (evitar grafo.copy() por petición) y lo
+         DESCARTÉ: obliga a tocar eventos, obstáculos, calendario, camión,
+         emergencia y bloqueo de giros; el riesgo no compensa la ganancia.
+[ERROR-MIO] Di por cerrado el bloque de rendimiento. No lo estaba: faltaban
+         Matplotlib entre hilos y los ficheros temporales (hechos después).
+
+--- Logging, errores y ficheros temporales -----------------------------------
+[HECHO]  Logging con niveles y fichero rotativo (logs/georuta.log, 2 MB x 5,
+         solo fuera de debug). Los print pasan a log.*. [VERIFICADO]
+[ERROR-MIO] La búsqueda de print() devolvía líneas de "Blueprint(" (el patrón
+         print\( coincide con la palabra). No eran prints.
+[HECHO]  Los 500 devuelven "Error interno" y la traza queda en el log.
+         La contraseña por defecto ya no se imprime en logs.
+[HECHO]  vias_bp: carga y recorte con carpeta temporal por petición; recortar ya
+         no mantiene el candado durante la construcción del grafo, un recorte
+         vacío da 400 y no cambia nada, y "eliminar vías" restaura la capa
+         por defecto ANTES de sustituir la actual. [VERIFICADO por script]
+[ERROR-USR] Al pegar vias_bp.py, el bloque de recortar_capa (con "poligono") se
+         copió dentro de cargar_vias y tmp_dir quedó mal sangrado. Corregido.
+[ENTREGADO] Extracción de ZIP contando bytes reales (el tamaño declarado en la
+         cabecera puede mentir). No consta que se aplicara.
+
+--- Modo Momento y rutas -----------------------------------------------------
+[ERROR-COD] Con Momento activo, la congestión se aplicaba DOS veces (pesos del
+         cliente y cálculo del servidor), con pesos base distintos (el cliente
+         usaba datos que procesarVias ya había modificado, p. ej. 30 km/h en
+         toda vía residencial). Además, el factor de eventos se contaba también
+         en el tiempo.
+[HECHO]  Ahora el cliente envía solo el FACTOR de cada tramo y el servidor lo
+         multiplica por su propio peso. [VERIFICADO en log: "Aplicados 2750
+         factores de Momento de 1728 segmentos", sin "POIs activos"]
+[ERROR-MIO] Avisé de un fallo del servidor (tiempo de emergencia calculado dos
+         veces) copiado del app.py original; en tu versión ya no existía.
+
+--- Dependencias y tests -----------------------------------------------------
+[HECHO]  requirements.txt alineado con lo instalado: numpy 1.26.4, shapely 2.1.2,
+         scipy, python-dotenv y simple-websocket añadidos; Flask-CORS y
+         eventlet retirados. [VERIFICADO con pip check y --dry-run]
+[ERROR-MIO] Dije que scipy "ya venía con GeoPandas": era optimista, GeoPandas
+         0.13 no lo exige; hubo que añadirlo.
+[HECHO]  35 tests automáticos (nodo cercano, grafo, Zip Slip, escape XML,
+         validación WebSocket, endpoints de admin). [VERIFICADO: 35 passed]
+[NOTA]   Dos entornos virtuales (venv y .venv) en la misma carpeta: usar uno.
+
+--- Cuentas ------------------------------------------------------------------
+[HECHO]  auth_utils.py: sin contraseña por defecto en instalaciones nuevas (sale
+         de ADMIN_INITIAL_PASSWORD o se genera y se muestra una vez en la
+         consola); aviso CRITICAL en cada arranque mientras "admin" siga con
+         admin1234; la URI de Mongo se enmascara en los errores.
+[NOTA]   La base actual tiene 9 usuarios, así que el cambio no afecta a la
+         cuenta existente: sigue el aviso CRITICAL en cada arranque.
+[ENTREGADO] crear_admin.py (cuentas admin por línea de comandos). Aún no está
+         en la carpeta del proyecto.
+[CAMBIO] Cuenta UPM y retirada de admin/admin1234: iba a hacerse ahora; se
+         APLAZA hasta consultarlo con el profesor.
+[NOTA]   Comprobado en auth_bp.py: ya no existe el modo "legacy" de login.
+
+--- Modo móvil (parado) ------------------------------------------------------
+[HECHO]  sync-manager.js corregido (parches idempotentes, variables globales
+         reales, portal en crearObstaculo, niveles de 3 colores).
+[HECHO]  dijkstra-offline.js reescrito con paridad respecto al servidor.
+         Comprobados 6 casos (normal, obstáculo rojo, camión y 3 de
+         emergencia): rutas idénticas y mismos tiempos. [VERIFICADO]
+[ERROR-COD] Los obstáculos y eventos creados en móvil salían siempre en nivel 1:
+         mobile.html conservaba el slider de porcentaje. Sustituido por los
+         botones de nivel. [VERIFICADO por script]
+[ERROR-COD] procesarVias alteraba el GeoJSON antes de cachearlo en el móvil; el
+         motor offline usaba datos distintos a los del servidor.
+[ERROR-MIO] Atribuí primero la diferencia de rutas en emergencia al motor offline;
+         era un grafo viejo en memoria (consecuencia del fallo anterior).
+[ERROR-MIO] Pensé que "window.aviso is not a function" era un fallo de petición;
+         en realidad era populateTableLayerSelect, no definida en móvil.
+[ERROR-MIO] Mi except ValueError del WMS devolvía al cliente errores internos de
+         dibujo. Corregido con un try aparte.
+[DECISION] 03/11/2026: se abandona el modo móvil ("se nos está yendo de las
+         manos"). A partir de aquí solo escritorio.
+
+--- Documentación y repositorio ----------------------------------------------
+[VERIFICADO] 25/11/2026: el repositorio de GitHub es público y accesible. Su
+         último commit es "13vo Commit" (26/06/2026) con app.py de 3.730
+         líneas. TODO lo de las sesiones 2 y 3 está solo en local.
+[NOTA]   El historial público del repositorio contiene la contraseña antigua
+         admin1234: cambiarla antes de exponer el servidor.
+[ENTREGADO] Resumen en PDF y este registro.
+
+================================================================================
+CAMBIOS DE PARECER Y DECISIONES ABIERTAS (resumen)
+================================================================================
+[CAMBIO] Editor de tablas. Primero se propuso crear /api/actualizar-vias con
+         copias por usuario en el servidor. Después decidiste sacar el editor a
+         otra página (como /admin/usuarios) y crear una carpeta DB. El endpoint
+         /api/actualizar-vias sigue sin existir (la tabla de vías da 404 al
+         guardar) y desaparecerá con el editor.
+[CAMBIO] RoutingProvider / Google Maps. Tu idea original era un modo dual
+         online/offline con APIs. Propuse NO hacerlo (Google no conoce tus
+         obstáculos y limita mostrar sus rutas fuera de su mapa) y lo dejaste a
+         mi elección. QUEDA ABIERTA: si se retoma, mejor OpenRouteService,
+         Valhalla u OSRM, que admiten zonas a evitar.
+[CAMBIO] Modo móvil: de "hacerlo funcionar al máximo" a "parado".
+[CAMBIO] Cuenta UPM: de "ahora" a "después de hablar con el profesor".
+
+================================================================================
+IDEAS PLANTEADAS
+================================================================================
+[IDEA]   Carpeta DB: originales solo para admins; carpetas por usuario; capas
+         privadas o públicas ("Compartidos"); editar en QGIS y subir el
+         resultado. Propuesta mínima hecha (carpeta fuera de static/, metadatos
+         en SQLite, página /editor, reutilizar la validación existente).
+         Supuestos por confirmar: que las capas subidas NO afecten al cálculo
+         de rutas y que cualquier registrado pueda publicar.
+[IDEA]   Límite de intentos de inicio de sesión (p. ej. Flask-Limiter).
+[IDEA]   requirements.lock.txt con todo el entorno fijado (generado).
+[IDEA]   Comprobar un par de puntos con giros cerrados y con sentido único
+         para ejercitar las reglas de giros y de contramano.
+
+================================================================================
+PENDIENTE
+================================================================================
+[PENDIENTE] git push de todo el trabajo (el repositorio sigue en junio).
+[PENDIENTE] Consultar con el profesor: cuenta UPM y entrega del rol admin;
+            después retirar admin/admin1234 (o cambiarle la contraseña).
+[PENDIENTE] Copiar crear_admin.py a la carpeta del proyecto.
+[PENDIENTE] Confirmar los dos supuestos de la carpeta DB y decidir cuándo
+            empezarla (ahora o tras la entrega).
+[PENDIENTE] Decidir si se retoma el modo online con APIs.
+[PENDIENTE] Pruebas no ejecutadas: WebSocket con datos malformados; medición
+            final de 10 obstáculos tras el último cambio; cambio de nombre y de
+            contraseña desde "Mi cuenta".
+[PENDIENTE] Aplicar (si no se hizo) la extracción de ZIP que cuenta bytes reales.
+[PENDIENTE] Limitaciones conocidas: el WMS ignora el CRS pedido (en QGIS elegir
+            EPSG:4258); no hay límite de intentos de login; los mensajes de
+            login revelan si una cuenta está desactivada.
+
+================================================================================
+FIN DEL REGISTRO (añadir entradas nuevas debajo de esta línea)
+================================================================================
+
+================================================================================
+SESIÓN 3 (continuación) - 26/11/2026
+================================================================================
+[VERIFICADO] Push hecho: commit 380e64c "14vo Commit [V2] - Seguridad, rendimiento,
+         logging y tests ..." en la rama main. Desde ahora los commits llevan
+         " [V2] " en el mensaje para marcar la versión mejorada.
+[VERIFICADO] Revisión del repositorio subido: están todos los cambios de las
+         sesiones 2 y 3 (backend, escritorio y móvil). No hay .env, logs, bases
+         de datos, entornos virtuales ni __pycache__ rastreados. .env.example
+         solo trae marcadores y no hay credenciales de Mongo en el código.
+[NOTA]   Hallazgos: README.txt (línea 97) sigue publicando admin / admin1234;
+         cloudflared.exe (51,6 MB) está rastreado (GitHub avisa por encima de
+         50 MB; el límite duro es 100 MB); static/data/Vías.geojson pesa 28 MB.
+[PENDIENTE] Actualizar el README (cuenta inicial por ADMIN_INITIAL_*), valorar
+         sacar cloudflared.exe del repositorio y subir docs/REGISTRO_PROYECTO.txt.
+[CAMBIO] Modo online con Google Maps: aclaras que no querías una versión limitada
+         al offline cuando hay internet, sino una versión mejorada y más precisa
+         con datos reales de tráfico de Google, dejando el offline como
+         respaldo. Mi propuesta anterior de descartar RoutingProvider deja de
+         ser una decisión cerrada: vuelve a estar ABIERTA.
+[NOTA]   Términos de Google consultados el 26/11/2026 (Directions API): permiten
+         usar su contenido sin un mapa de Google (4.1) pero prohíben usarlo junto
+         a un mapa que no sea de Google (4.2). La aplicación usa Leaflet. NO he
+         verificado los términos de la Routes API ni los específicos del EEE,
+         que serían los aplicables con facturación en España. Hay que
+         confirmarlos antes de diseñar nada.
+[IDEA]   Reutilizar el canal que ya existe: el modo Momento envía al servidor un
+         factor de congestión por tramo. Un proveedor de tráfico real podría
+         alimentar ese mismo canal (con la simulación como respaldo offline),
+         siempre que sus términos permitan usar la velocidad por tramo.
+[DECISION] "Lo haremos todo": se ejecutan ahora las pruebas pendientes
+         (WebSocket con datos malformados, medición con 10 obstáculos, cambio de
+         nombre y de contraseña en Mi cuenta) y después los puntos abiertos.
+
+================================================================================
+SESIÓN 3 (continuación) - 28/11/2026 - Pruebas pendientes y cierre de sesión
+================================================================================
+[VERIFICADO] WebSocket con datos malformados: 2 líneas "WS crear rechazado" por
+         prueba (las dos creaciones inválidas), ningún Traceback; los mensajes
+         de eliminar y mover con id inválido se ignoran en silencio.
+[VERIFICADO] Rendimiento tras todos los cambios: ~300 ms sin obstáculos y
+         322-375 ms con 9 obstáculos (antes 1.550 ms y 16.870 ms).
+[VERIFICADO] "Mi cuenta": email duplicado da 409 con mensaje; cambio de nombre y
+         de contraseña correctos.
+[ERROR-COD] El cierre de sesión tenía fallos (reportados por ti):
+         1) El botón "Salir" de la cabecera (botonSalir en index.html) cerraba
+            la sesión en el servidor, creaba una de invitado y luego llamaba a
+            cerrarSesion(), que volvía a cerrarla: la interfaz decía "Invitado"
+            pero el servidor se quedaba sin sesión. /api/auth/me daba 401, así
+            que un segundo clic repetía todo (de ahí "hay que pulsar 2 veces").
+         2) Con obstáculos en el mapa, el diálogo "¿Guardar cambios?" salía
+            DESPUÉS de cerrar la sesión en el servidor, y el guardado fallaba
+            con 401 sin avisar: la sesión de obstáculos no se guardaba nunca
+            por esta vía.
+         3) El panel y la pestaña del historial no se cerraban ni se vaciaban
+            al cambiar a invitado (nada los reiniciaba).
+         4) Probable: la capa compartida de obstáculos seguía abierta tras salir.
+[ENTREGADO] Corrección: botonSalir simplificado, cerrarSesion vuelve a crear la
+         sesión de invitado, historialReiniciar() y cierre de la capa compartida
+         al pasar a invitado. Aún sin aplicar ni probar.
+[PENDIENTE] Que indiques qué otros fallos hay al cerrar sesión ("etc.").
+
+================================================================================
+SESIÓN 3 (continuación) - 04/12/2026 - Tráfico real, carpeta DB y forma de trabajo
+================================================================================
+[HECHO]  trafico.py: modo online con TomTom Traffic Flow. El dato real sustituye
+         a la simulación Momento por tramo; sin TRAFICO_PROVEEDOR no hace nada.
+         [VERIFICADO en local: "Tráfico real: 1316 tramos con dato, 15 peticiones"]
+[CONFIRMADO POR EL AUTOR] Cuota del panel de TomTom, condiciones de caché y
+         atribución revisadas; con el proveedor desactivado la referencia vuelve a
+         0.64 km · 1.06 min.
+[DECISION] Carpeta DB con datos traídos por API (no descarga manual), con
+         metadatos de fecha y actualización periódica. sincronizar_db.py descarga
+         vías y POIs de Overpass (OpenStreetMap) a DB/originales/ con su .meta.json.
+         El motor de rutas NO usa todavía DB/: sigue con Vías_PuertoLumbreras.zip.
+[ERROR-COD] Overpass devolvió 502 varias veces (servidor público saturado). El
+         script lo trata bien: conserva la copia anterior y anota el error.
+[ERROR-MIO] El recuadro por defecto (DB_BBOX) no cubría la capa actual: recortaba
+         bordes y falseaba la comparación. Ampliado a 37.45,-1.92,37.62,-1.69.
+[ERROR-MIO] El meta no actualizaba el bbox en descargas posteriores. Corregido.
+[VERIFICADO] 04/12/2026: vías OSM 4416 elementos; POIs OSM 172 elementos.
+[NOTA]   Comparación capa actual vs OSM (21 parejas sobre la red): 18 idénticas
+         (cobertura 100 %, diferencia <0,2 %); 3 distintas (parejas 12, 18, 19).
+         Conectividad: capa actual 50 componentes (20 pequeñas) frente a OSM 18
+         (3 pequeñas) con la zona ampliada.
+[ERROR-MIO] Varias lecturas intermedias equivocadas: puntos aleatorios fuera de
+         la red, columna "tramos comunes" inútil (vértices distintos), atribuir
+         la diferencia a una normalización de atributos que en esta versión de la
+         capa no aparece, y proponer unir nodos a <1 m (solo había 6 casos).
+[NOTA]   Causa real hallada: huecos de conectividad de decenas de metros en la
+         capa actual (pareja 18: extremos a ~41 m de la red) y vías principales
+         presentes pero mal conectadas en sus entradas (pareja 12, trunk).
+[ENTREGADO] puntos_huecos.geojson: 13 puntos para revisar en QGIS.
+[DECISION] Forma de trabajo: el chat para diseño, análisis y documentación;
+         Claude Code en VS Code para los cambios mecánicos, terminando siempre en
+         un commit [V2]. Desde el chat se ve la carpeta del proyecto (solo nombres,
+         tamaños y fechas), no el contenido de los ficheros.

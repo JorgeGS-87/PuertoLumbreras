@@ -90,14 +90,15 @@ MONGODB — BASE DE DATOS DE USUARIOS
 La aplicacion usa MongoDB para gestionar los usuarios del sistema.
 La base de datos se llama "georuta" y la coleccion "usuarios".
 
-Al arrancar el servidor por primera vez se crea automaticamente
-un usuario administrador con las credenciales por defecto:
-
-   Usuario: admin
-   Contraseña: admin1234
-
-IMPORTANTE: cambia la contraseña del admin en el primer inicio de sesion
-desde el panel de administracion de usuarios.
+Al arrancar el servidor con la coleccion de usuarios vacia se crea una
+cuenta administradora. Define en el .env:
+   ADMIN_INITIAL_USERNAME   (por defecto: admin)
+   ADMIN_INITIAL_EMAIL      (por defecto: admin@georuta.local)
+   ADMIN_INITIAL_PASSWORD   (minimo 8 caracteres)
+Si no defines la contrasena, se genera una aleatoria que se muestra UNA
+sola vez en la consola del servidor (no se guarda en los logs).
+En instalaciones antiguas la cuenta admin puede conservar la contrasena
+anterior: el servidor lo avisa en cada arranque con un mensaje CRITICAL.
 
 Las contraseñas se almacenan siempre hasheadas con bcrypt.
 Nadie, ni el administrador, puede ver las contraseñas en texto plano.

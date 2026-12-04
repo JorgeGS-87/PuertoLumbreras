@@ -28,3 +28,6 @@ bcrypt==4.1.2
 
 # Tiempo real — WebSockets
 Flask-SocketIO==5.3.6
+
+# HTTP requests
+requests==2.34.2

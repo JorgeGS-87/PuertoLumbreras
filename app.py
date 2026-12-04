@@ -140,4 +140,9 @@ if __name__ == '__main__':
         log.info("Num_portal.geojson copiado a static/data/")
 
     cargar_capas_arranque()
+    from sincronizar_db import iniciar as iniciar_sync_db
+    # Con el recargador de Flask, solo el proceso hijo debe lanzar el hilo
+    if not _DEBUG_MODE or os.environ.get('WERKZEUG_RUN_MAIN') == 'true':
+        iniciar_sync_db(float(os.environ.get('DB_SYNC_HORAS', '24')))
+
     socketio.run(app, host=_host, port=_port, debug=_DEBUG_MODE, use_reloader=_DEBUG_MODE)
