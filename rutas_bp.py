@@ -7,6 +7,7 @@ Extraído de app.py como parte de la reorganización en blueprints (paso 6/9).
 """
 import networkx as nx
 from flask import Blueprint, jsonify, request
+from trafico import aplicar_trafico_real
 
 from math import cos, radians
 import state
@@ -171,6 +172,9 @@ def calcular_ruta():
             G = state.grafo_vias.copy()
         event_factors = {}
 
+        # Dato real de tráfico (si hay proveedor): tiene prioridad sobre la simulación
+        tramos_reales = aplicar_trafico_real(G, pto_ori, pto_dst)
+
         # --- Factores de Momento enviados por el frontend ---
         # El cliente envía solo el FACTOR de congestión por segmento; el peso base lo pone
         # siempre el servidor, así los tramos con y sin congestión son comparables.
@@ -189,10 +193,10 @@ def calcular_ruta():
                     continue
                 fm = min(fm, 10.0)
 
-                if G.has_edge(inicio, fin):
+                if G.has_edge(inicio, fin) and (inicio, fin) not in tramos_reales:
                     G[inicio][fin]['weight'] *= fm
                     pesos_aplicados += 1
-                if G.has_edge(fin, inicio):
+                if G.has_edge(fin, inicio) and (fin, inicio) not in tramos_reales:
                     G[fin][inicio]['weight'] *= fm
                     pesos_aplicados += 1
 

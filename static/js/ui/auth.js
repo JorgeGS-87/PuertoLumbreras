@@ -17,6 +17,10 @@ function _aplicarPermisos(rol, usuario) {
     
     if (window._rt?.reconnect) window._rt.reconnect();
     if (typeof _actualizarListaEventos === 'function') _actualizarListaEventos();
+    if (rol === 'invitado') {
+        if (typeof historialReiniciar === 'function') historialReiniciar();
+        if (window._capaCompartidaActiva && typeof _cerrarCapaCompartida === 'function') _cerrarCapaCompartida();
+    }
 
     const nameEl   = document.getElementById('user-name');
     const rolBadge = document.getElementById('user-rol-badge');
@@ -520,6 +524,12 @@ function confirmarRegistro() { cmLogin(); }
 
 async function cerrarSesion() {
     await fetch('/api/auth/salir', { method: 'POST' });
+    // Volver a invitado TAMBIÉN en el servidor; si no, la sesión queda vacía
+    await fetch('/api/auth/entrar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invitado: true })
+    }).catch(() => {});
+    window._cuentaDatos = { nombre: 'Invitado', email: '', rol: 'invitado' };
     cerrarModalCuenta();
     _aplicarPermisos('invitado', 'Invitado');
     showNotification('Sesión cerrada. Continuando como invitado.', 'info');

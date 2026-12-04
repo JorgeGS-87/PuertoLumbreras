@@ -41,6 +41,21 @@ function historialLimpiarCapaMapa() {
     window._historialRutaLayerId = null;
 }
 
+/** Cierra y vacía todo lo del historial (al cerrar sesión o cambiar de usuario). */
+function historialReiniciar() {
+    historialLimpiarCapaMapa();
+    _todasLasRutas   = [];
+    _historialVisible = false;
+    if (_historialPanel) _historialPanel.classList.remove('visible');
+
+    const sec = document.getElementById('historial-section');
+    const estabaActivo = sec && sec.style.display !== 'none';
+    if (sec) { sec.innerHTML = ''; sec.style.display = 'none'; }
+    document.getElementById('tab-historial')?.remove();
+    if (estabaActivo && typeof selectLeftTab === 'function') selectLeftTab('capas');
+}
+window.historialReiniciar = historialReiniciar;
+
 // ==================== API CALLS ====================
 
 async function historialRegistrarRuta(datos) {

@@ -1722,30 +1722,15 @@
     <script>
     async function botonSalir() {
         try {
-            const r    = await fetch('/api/auth/me');
-            const data = await r.json();
-            const esInvitado = data.invitado === true || data.rol === 'invitado';
-
-            if (esInvitado) {
-                // Ya es invitado -> ir al login
+            const data = await fetch('/api/auth/me').then(r => r.json()).catch(() => ({}));
+            const sesionReal = data.autenticado === true && data.invitado === false;
+            if (!sesionReal) {              // invitado, o sin sesión: ir al login
                 window.location.href = '/login';
-            } else {
-                // Tiene sesión real -> cerrar sesión y reconvertir a invitado
-                await fetch('/api/auth/salir', { method: 'POST' });
-                await fetch('/api/auth/entrar', {
-                    method:  'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body:    JSON.stringify({ usuario: 'Invitado', invitado: true })
-                });
-                // Notificar al resto de la app si auth.js expone una función de refresco
-                if (typeof window.cerrarSesion === 'function') {
-                    window.cerrarSesion();
-                } else {
-                    window.location.reload();
-                }
+                return;
             }
+            if (typeof window.cerrarSesion === 'function') await window.cerrarSesion();
+            else window.location.reload();
         } catch (e) {
-            // Si falla la petición, ir al login de forma segura
             window.location.href = '/login';
         }
     }
