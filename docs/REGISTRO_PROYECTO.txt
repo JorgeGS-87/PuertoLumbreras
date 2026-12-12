@@ -453,10 +453,10 @@ SESIÓN 4 - 12/12/2026 - Pendientes y versión 2 de la interfaz
 VERSIONES DE LA INTERFAZ
 ================================================================================
 v1    (/)   Interfaz original. Se mantiene sin cambios para comparar.
-v2.0  (/v2) 12/12/2026 - commit 17. Tema modernizado (azul único, sin morado),
+v2.0  (/v2.0) 12/12/2026 - commit 17. Tema modernizado (azul único, sin morado),
             origen y destino escribibles con sugerencias, nombres de calle en
             lugar de coordenadas, resultado "por <calle>".
-v2.1  (/v2) 13/12/2026 - commit 18. Clics al estilo Google Maps: tarjeta "¿Qué hay
+v2.1  (/v2.1) 13/12/2026 - commit 18. Clics al estilo Google Maps: tarjeta "¿Qué hay
             aquí?" con Desde/Hasta aquí, menú de clic derecho, marcadores
             arrastrables con recálculo, fin del relleno secuencial por clics,
             tarjeta en POIs.
@@ -489,3 +489,7 @@ v2.1  (/v2) 13/12/2026 - commit 18. Clics al estilo Google Maps: tarjeta "¿Qué
 [NOTA]   Sintaxis de los .js comprobada con Deno (Node no está instalado).
 Desde ahora, cada versión nueva añade su línea a este bloque, sin borrar las
 anteriores.
+[HECHO]  13/12/2026: cada versión de la interfaz tiene su URL (/v2.0, /v2.1; /v2 redirige a /v2.0). Una sola plantilla index_v2.html con la parte de cada versión condicionada por ui_minor. Las versiones nuevas (v2.2...) siguen este esquema.
+[VERIFICADO] 13/12/2026 con Playwright (instancia de prueba, puerto 5055): /v2 -> 302 a /v2.0 (sin sesión, a /login); /v2.0 como la v2.0 (botón "Cómo llegar", clics consecutivos fijan origen y destino, sin menú de clic derecho propio; 8/8); /v2.1 pruebas 1-4 y F (23/23 + 3/3); / (v1) sin cambios. Sin errores de consola en las cuatro. Con ui_minor=0 el HTML coincide con la etiqueta v2.0 salvo la etiqueta de versión y GEORUTA_UI_VERSION. Tests: 35 pasados (.venv).
+[PENDIENTE] Fallo previo (también en v1): route-manager.js y map-widgets.js consultan window._modoEvento, que nunca se asigna; el estado real está en window._activeMapClickMode. Corregir tras la reunión con el tutor.
+[NOTA]   Las etiquetas se publican con git push --follow-tags.

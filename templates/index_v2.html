@@ -21,8 +21,8 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/temporal.css') }}">
     <!-- v2: tema modernizado (solo index_v2.html) -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/theme_v2.css') }}">
-    <!-- v2.1: versión de la interfaz y clics al estilo Google Maps (antes de los scripts de la app) -->
-    <script>window.GEORUTA_UI_VERSION = '2.1'; window._v2ClicsGM = true;</script>
+    <!-- Versión de la interfaz (antes de los scripts de la app); v2.1+: clics al estilo Google Maps -->
+    <script>window.GEORUTA_UI_VERSION = '{{ ui_version }}';{% if ui_minor >= 1 %} window._v2ClicsGM = true;{% endif %}</script>
 
     <!-- Favicon.ico -->
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/icono.png') }}">
@@ -221,7 +221,7 @@
     <!-- Header -->
     <div class="header">
         <div class="header-left">
-            <div class="header-title">🗺️ Visualizador GIS - Puerto Lumbreras <span class="v2-version" title="Versión de la interfaz">v2.1</span></div>
+            <div class="header-title">🗺️ Visualizador GIS - Puerto Lumbreras <span class="v2-version" title="Versión de la interfaz">v{{ ui_version }}</span></div>
             <div class="status-badge">
                 <div class="status-dot" id="network-dot"></div>
                 <span id="serverStatus">Verificando...</span>
@@ -1631,8 +1631,19 @@
             </div>
         </div>
         <div style="padding:0 16px 14px;display:flex;align-items:center;gap:10px;">
+            {% if ui_minor >= 1 %}
             <button id="ciw-btn-desde" type="button" class="v2-ciw-btn v2-ciw-btn-relleno" onclick="v2DesdeAqui()">Desde aquí</button>
             <button id="ciw-btn-hasta" type="button" class="v2-ciw-btn v2-ciw-btn-borde" onclick="v2HastaAqui()">Hasta aquí</button>
+            {% else %}
+            <button id="ciw-btn-llegar" onclick="clickWidgetComoLlegar()"
+                style="display:flex;align-items:center;gap:7px;
+                    background:linear-gradient(135deg,#27ae60,#2ecc71);
+                    border:none;border-radius:9px;padding:9px 18px;
+                    color:#fff;font-size:13px;font-weight:700;cursor:pointer;
+                    box-shadow:0 2px 8px rgba(39,174,96,0.30);transition:opacity 0.15s;">
+                <span style="font-size:16px;">➡️</span> Cómo llegar
+            </button>
+            {% endif %}
             <span id="ciw-coords" style="font-size:11px;color:#aab0b7;font-family:monospace;"></span>
         </div>
     </div>
@@ -1787,8 +1798,10 @@
     <script src="{{ url_for('static', filename='js/ui/poi-manager.js') }}"></script>
     <!-- v2: campos de origen/destino escribibles, nombres de calle, ruta más visible -->
     <script src="{{ url_for('static', filename='js/ui/v2-enhancements.js') }}"></script>
+    {% if ui_minor >= 1 %}
     <!-- v2.1: clics en el mapa al estilo Google Maps -->
     <script src="{{ url_for('static', filename='js/ui/v2-map-clicks.js') }}"></script>
+    {% endif %}
 
 </body>
 </html>

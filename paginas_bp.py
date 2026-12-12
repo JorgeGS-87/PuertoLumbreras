@@ -29,12 +29,32 @@ def index():
     return render_template('index.html')
 
 
-@paginas_bp.route('/v2')
-def index_v2():
-    """Versión 2 de la interfaz de escritorio (tema modernizado). La v1 sigue en /."""
+# ── Interfaz v2: una URL por versión, todas con la misma plantilla ────────────
+# index_v2.html condiciona con ui_minor lo que añade cada versión menor.
+# Una versión nueva (v2.2...) añade aquí su ruta explícita.
+
+def _render_v2(ui_version, ui_minor):
     if not session.get('autenticado'):
         return redirect(url_for('auth_bp.login_page'))
-    return render_template('index_v2.html')
+    return render_template('index_v2.html', ui_version=ui_version, ui_minor=ui_minor)
+
+
+@paginas_bp.route('/v2')
+def index_v2():
+    """/v2 sin versión menor: redirige a la v2.0. La v1 sigue en /."""
+    return redirect(url_for('paginas_bp.index_v2_0'))
+
+
+@paginas_bp.route('/v2.0')
+def index_v2_0():
+    """v2.0: tema modernizado, campos escribibles y nombres de calle."""
+    return _render_v2('2.0', 0)
+
+
+@paginas_bp.route('/v2.1')
+def index_v2_1():
+    """v2.1: v2.0 + clics en el mapa al estilo Google Maps."""
+    return _render_v2('2.1', 1)
 
 
 @paginas_bp.route('/mobile')
