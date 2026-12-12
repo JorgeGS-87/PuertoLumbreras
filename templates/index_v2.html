@@ -1,0 +1,1796 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador de Emergencias GIS - Puerto Lumbreras</title>
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/leaflet.css') }}">
+    
+    <!-- Estilos personalizados -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/layers.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/legend.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/routing.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tables.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/modals.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/widgets.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/obstacles.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/temporal.css') }}">
+    <!-- v2: tema modernizado (solo index_v2.html) -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme_v2.css') }}">
+
+    <!-- Favicon.ico -->
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/icono.png') }}">
+
+    <!-- Sobreescribir fondo verde por defecto de Leaflet -->
+    <style>
+        .leaflet-container { background: #e8e8e8 !important; }
+    </style>
+    <style>
+        /* ── Menú Editar: secciones y separador ─────────────────────── */
+        #edit-menu {
+            position: fixed;
+            z-index: 9999;
+            background: #fff;
+            border: 1px solid #dfe6e9;
+            border-radius: 8px;
+            box-shadow: 0 4px 18px rgba(0,0,0,.18);
+            min-width: 230px;
+            overflow: hidden;
+        }
+        .edit-menu-section {
+            padding: 6px 14px 3px;
+            font-size: 10px;
+            font-weight: 700;
+            color: #95a5a6;
+            letter-spacing: .6px;
+            text-transform: uppercase;
+            user-select: none;
+        }
+        .edit-menu-sep {
+            margin: 4px 0;
+            border: none;
+            border-top: 1px solid #f0f0f0;
+        }
+        .edit-menu-item {
+            display: block;
+            width: 100%;
+            padding: 8px 16px;
+            text-align: left;
+            background: none;
+            border: none;
+            font-size: 13px;
+            color: #2c3e50;
+            cursor: pointer;
+            transition: background .12s;
+        }
+        .edit-menu-item:hover { background: #f0f4f8; }
+        .edit-menu-item--danger { color: #e74c3c; }
+        .edit-menu-item--danger:hover { background: #fdecea; }
+
+        /* ── Columna de checkbox en tabla de atributos ──────────────── */
+        #table-header th:first-child,
+        #table-body  td:first-child {
+            width: 28px;
+            min-width: 28px;
+            max-width: 28px;
+            text-align: center;
+            padding: 4px 2px;
+            position: sticky;
+            left: 0;
+            background: inherit;
+            z-index: 1;
+        }
+        #table-body tr[data-feature-idx] { cursor: pointer; }
+    </style>
+    <!-- Splash screen: cubre el index mientras carga para evitar ver el esqueleto -->
+    <style>
+        #georuta-splash {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            background: #0d1117;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 28px;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            transition: opacity 0.55s ease, visibility 0.55s ease;
+        }
+        #georuta-splash.fade-out {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        .splash-logo {
+            font-size: 52px;
+            animation: splash-pulse 1.6s ease-in-out infinite;
+        }
+        .splash-title {
+            font-size: 22px;
+            font-weight: 700;
+            color: #e8ecf0;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            text-align: center;
+        }
+        .splash-subtitle {
+            font-size: 12px;
+            color: #5a6a7a;
+            letter-spacing: 0.15em;
+            text-transform: uppercase;
+            margin-top: 6px;
+            text-align: center;
+        }
+        .splash-bar-wrap {
+            width: 200px;
+            height: 3px;
+            background: #1e2a38;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .splash-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #3498db, #2ecc71);
+            border-radius: 2px;
+            transition: width 0.4s ease;
+        }
+        .splash-status {
+            font-size: 11px;
+            color: #3d5166;
+            letter-spacing: 0.08em;
+        }
+        @keyframes splash-pulse {
+            0%, 100% { transform: scale(1);   opacity: 1;    }
+            50%       { transform: scale(1.1); opacity: 0.75; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Splash screen de carga -->
+    <div id="georuta-splash">
+        <div class="splash-logo">&#x1F5FA;&#xFE0F;</div>
+        <div>
+            <div class="splash-title">Cargando</div>
+            <div class="splash-subtitle">GeoRuta &middot; Puerto Lumbreras</div>
+        </div>
+        <div class="splash-bar-wrap">
+            <div class="splash-bar" id="splash-bar"></div>
+        </div>
+        <div class="splash-status" id="splash-status">Iniciando sistema&hellip;</div>
+    </div>
+    <script>
+        (function() {
+            var bar    = document.getElementById('splash-bar');
+            var status = document.getElementById('splash-status');
+            var splash = document.getElementById('georuta-splash');
+            var pct = 0;
+
+            var ticker = setInterval(function() {
+                if (pct < 75) { pct += (75 - pct) * 0.06; bar.style.width = pct + '%'; }
+            }, 80);
+
+            function ocultarSplash() {
+                clearInterval(ticker);
+                bar.style.width = '100%';
+                status.textContent = 'Listo';
+                setTimeout(function() { splash.classList.add('fade-out'); }, 280);
+            }
+
+            window.addEventListener('load', function() {
+                status.textContent = 'Cargando capas…';
+                pct = 35;
+                fetch('/api/status')
+                    .then(function(r) { return r.json(); })
+                    .then(function(data) {
+                        status.textContent = data.vias_cargadas ? 'Red viaria lista' : 'Conectado';
+                        pct = 92;
+                        bar.style.width = '92%';
+
+                        // Estado inicial de los botones de Vías según el origen de la capa
+                        var btnCargar   = document.getElementById('btn-cargar-vias');
+                        var btnEliminar = document.getElementById('btn-eliminar-vias');
+                        var btnConfig   = document.getElementById('btn-config-campos');
+
+                        if (data.vias_personalizadas) {
+                            // Capa cargada por el usuario: permitir eliminar y configurar campos
+                            if (btnCargar)   btnCargar.style.display   = 'none';
+                            if (btnEliminar) btnEliminar.style.display = '';
+                            if (btnConfig)   btnConfig.style.display   = '';
+                        } else {
+                            // Capa por defecto (Vías_PuertoLumbreras): permitir cargar otra
+                            if (btnCargar)   btnCargar.style.display   = '';
+                            if (btnEliminar) btnEliminar.style.display = 'none';
+                            if (btnConfig)   btnConfig.style.display   = 'none';
+                        }
+
+                        ocultarSplash();
+                    })
+                    .catch(function() { ocultarSplash(); });
+            });
+        })();
+    </script>
+
+    <!-- Header -->
+    <div class="header">
+        <div class="header-left">
+            <div class="header-title">🗺️ Visualizador GIS - Puerto Lumbreras</div>
+            <div class="status-badge">
+                <div class="status-dot" id="network-dot"></div>
+                <span id="serverStatus">Verificando...</span>
+            </div>
+        </div>
+        <div class="header-right">
+            <div id="user-badge" class="user-badge" onclick="abrirModalRegistro()">
+                <span id="user-icon">👤</span>
+                <span id="user-name">Invitado</span>
+                <span id="user-rol-badge" class="user-rol-badge">invitado</span>
+            </div>
+            <button onclick="botonSalir()" title="Cerrar sesión" class="btn-logout">
+                ⏻ Salir
+            </button>
+        </div>
+    </div>
+
+    <!-- Barra de progreso oculta (solo como fuente de datos para el widget inline) -->
+    <div id="progress-container" style="display:none;">
+        <div id="progress-fill" style="width:0%;"></div>
+        <span id="progress-text"></span>
+    </div>
+
+    <!-- Barra lateral Izquierda (Capas / Tablas / Momento) -->
+    <nav class="column left" id="leftsideTabs">
+        <button id="side-toggle-left" class="side-bar-item active" data-title="Mostrar / Ocultar panel" onclick="toggleLeftPanel()" style="margin-bottom:12px; font-size:20px; font-weight:700;">▶</button>
+        <div style="height:8px"></div>
+        <button class="side-bar-item active" id="tab-capas" data-title="Capas" onclick="selectLeftTab('capas')" style="margin-bottom:12px; font-size:20px; font-weight:700;">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                <polyline points="2 17 12 22 22 17"/>
+                <polyline points="2 12 12 17 22 12"/>
+            </svg>
+        </button>
+        <button class="side-bar-item" id="tab-momento" data-title="Momento" onclick="selectLeftTab('momento')" style="margin-bottom:12px; font-size:20px; font-weight:700;">⏱️</button>
+        <div style="flex:1"></div>
+        <button class="side-bar-item" id="tab-info" data-title="Información / Créditos" onclick="selectLeftTab('info')" style="margin-bottom:12px; font-size:20px; font-weight:700;">ℹ</button>
+    </nav>
+
+
+    
+    <!-- Main Container -->
+    <div class="main-container">
+
+        <!-- Panel Izquierdo -->
+        <div class="left-panel collapsed" id="left-panel">
+            <div class="panel-header">
+                <div class="panel-header-title" id="left-panel-title">📚 Datos</div>
+            </div>
+            <div class="panel-content">
+                <!-- Sección Capas -->
+                <div class="layer-section" id="layers-section">
+                    <h3>Capas Vectoriales</h3>
+
+                    <div class="layer-item" id="layer-vias">
+                        <input type="checkbox" id="check-vias" onchange="toggleLayerVisibility('vias', this.checked)">
+                        <div style="flex: 1;">
+                            <div class="layer-name">🛣️ Red de Vías OSM</div>
+                            <div class="layer-description">Sin cargar</div>
+                        </div>
+                        <button class="btn-ver-tabla" id="btn-tabla-vias" onclick="abrirTabla('vias')" title="Ver tabla de atributos" disabled>📋</button>
+                    </div>
+
+                    <!-- Controles de carga solo para admin -->
+                    <div id="admin-vias-controls" style="display:none;">
+                        <input type="file" id="file-vias" accept=".geojson,.json,.zip" onchange="cargarArchivo('vias', this)">
+                        <div class="btn-group-row">
+                            <button class="upload-btn" id="btn-cargar-vias" onclick="document.getElementById('file-vias').click()">
+                                📂 Cargar Vías
+                            </button>
+                            <button class="upload-btn danger" id="btn-eliminar-vias" style="display:none;" onclick="eliminarCapa('vias')">
+                                ❌ Eliminar
+                            </button>
+                        </div>
+                        <div class="btn-group-row">
+                            <button class="upload-btn" id="btn-config-campos" style="background:#8e44ad;display:none;" onclick="abrirConfigCamposRuta()">
+                                ⚙️ Config. Campos
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="layer-item" id="layer-puntos">
+                        <input type="checkbox" id="check-puntos" onchange="toggleLayerVisibility('puntos', this.checked)">
+                        <div style="flex: 1;">
+                            <div class="layer-name">🪧 Puntos de Interés</div>
+                            <div class="layer-description" id="pois-manuales-desc">Sin añadir</div>
+                        </div>
+                        <button class="btn-ver-tabla" id="btn-tabla-puntos" onclick="abrirTabla('puntos')" title="Ver tabla de atributos" disabled>📋</button>
+                    </div>
+
+                    <!-- Botón añadir POI + importar/exportar — solo registrado/admin -->
+                    <div id="pois-controles-registrado" style="display:none;">
+                        <button id="btn-colocar-poi"
+                            onclick="activarModoPoi()"
+                            class="upload-btn"
+                            style="background:#1a6b3c;width:100%;margin-bottom:4px;">
+                            🪧 Añadir POI
+                        </button>
+                        <div id="pois-import-export-top" class="btn-group-row" style="margin-bottom:8px;">
+                            <button class="upload-btn" onclick="importarPoisConFormato()" style="background:#555;">
+                                ⬇️ Importar
+                            </button>
+                            <button class="upload-btn" onclick="exportarPoisConFormato()" style="background:#2c5f2d;">
+                                ⬆️ Exportar
+                            </button>
+                            <input type="file" id="file-pois-import"
+                                accept=".gpkg,.geojson,.csv,.zip,.shp"
+                                style="display:none;"
+                                onchange="importarPoisDesdeArchivo(this)">
+                        </div>
+                    </div>
+
+                    <!-- Capa Obstáculos -->
+                    <div class="layer-item" id="layer-obstaculos">
+                        <input type="checkbox" id="check-obstaculos" onchange="toggleLayerVisibility('obstaculos', this.checked)">
+                        <div style="flex: 1;">
+                            <div class="layer-name">🚧 Obstáculos</div>
+                            <div class="layer-description" id="obstaculos-layer-desc">Sin cargar</div>
+                        </div>
+                        <button class="btn-ver-tabla" id="btn-tabla-obstaculos-layer" onclick="abrirTablaObstaculos()" title="Ver tabla de atributos">📋</button>
+                    </div>
+                    <div id="obstaculos-import-export-top" class="btn-group-row" style="display:none;margin-bottom:8px;" data-tutorial-id="obstaculos-import-export">
+                        <button class="upload-btn" onclick="importarObstaculosConFormato()" style="background:#555;">
+                            ⬇️ Importar
+                        </button>
+                        <button class="upload-btn" onclick="exportarObstaculosConFormato()" style="background:#2c5f2d;">
+                            ⬆️ Exportar
+                        </button>
+                        <input type="file" id="file-obstaculos-import" accept=".gpkg,.geojson,.csv,.zip,.shp" style="display:none;" onchange="importarObstaculosDesdeArchivo(this)">
+                    </div>
+
+                    <!-- ── Capa Eventos Especiales ── -->
+                    <div class="layer-item" id="layer-eventos" style="display:none;">
+                        <input type="checkbox" id="check-eventos" onchange="toggleLayerVisibility('eventos', this.checked)">
+                        <div style="flex: 1;">
+                            <div class="layer-name">🎪 Eventos especiales</div>
+                            <div class="layer-description" id="eventos-layer-desc">Sin cargar</div>
+                        </div>
+                        <button class="btn-ver-tabla" id="btn-tabla-eventos-layer" onclick="abrirTabla('eventos')" title="Ver tabla de atributos" style="display:none;">📋</button>
+                    </div>
+                    <div id="eventos-import-export-top" class="btn-group-row" style="display:none;margin-bottom:8px;">
+                        <label class="upload-btn" style="background:#555;cursor:pointer;">
+                            ⬇️ Importar
+                            <input type="file" accept=".gpkg,.geojson,.zip,.shp" style="display:none;"
+                                onchange="importarEventos(this)">
+                        </label>
+                        <button class="upload-btn" onclick="abrirModalExportacionEventos()" style="background:#2c5f2d;">
+                            ⬆️ Exportar
+                        </button>
+                    </div>
+                    <!-- Elementos ocultos requeridos por event-manager.js -->
+                    <div id="admin-eventos-controls" style="display:none;">
+                        <button id="btn-crear-evento" onclick="activarModoEvento()" style="display:none;">🎪 Crear evento</button>
+                    </div>
+                    <div id="lista-eventos" style="display:none;"></div>
+                    <div id="lista-eventos-vacia" style="display:none;"></div>
+
+                    <!-- Leyenda Vías -->
+                    <div class="property-group" id="left-legend-vias" style="margin-top:18px;padding:0;">
+                        <h4 style="font-size:13px;color:#2c3e50;margin-bottom:8px;">Leyenda - Tipos de Vías</h4>
+                        <div style="font-size:12px;color:#7f8c8d;margin-bottom:8px;">Seleccionar atributo para leyenda</div>
+                        <div class="legend" id="legend-panel">
+                            <div style="margin-bottom:8px;">
+                                <select id="vias-attribute-select" style="width:100%;padding:8px;border-radius:6px;border:1px solid #dfe6e9;font-size:13px;" disabled>
+                                    <option value="">— Capa no cargada —</option>
+                                </select>
+                            </div>
+                            <ul class="legend-list" id="legend-list"></ul>
+                        </div>
+                    </div>
+
+                    <!-- Leyenda Puntos -->
+                    <div class="property-group" id="left-legend-puntos" style="margin-top:14px;padding:0;">
+                        <h4 style="font-size:13px;color:#2c3e50;margin-bottom:8px;">Leyenda - Puntos de Interés</h4>
+                        <div style="font-size:12px;color:#7f8c8d;margin-bottom:8px;">Seleccionar atributo para leyenda</div>
+                        <div class="legend" id="puntos-legend-panel">
+                            <div style="margin-bottom:8px;">
+                                <select id="puntos-attribute-select" style="width:100%;padding:8px;border-radius:6px;border:1px solid #dfe6e9;font-size:13px;" disabled>
+                                    <option value="">— Capa no cargada —</option>
+                                </select>
+                            </div>
+                            <ul class="legend-list" id="puntos-legend-list"></ul>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- ── Sección Info ── -->
+                <div id="info-section" style="display:none;">
+                    <h3 style="margin-bottom:20px; font-size:14px; color:#2c3e50; padding-bottom:8px; border-bottom:2px solid #3498db;">
+                        ℹ️ Información
+                    </h3>
+
+                    <!-- Pestañas -->
+                    <div style="display:flex; border-bottom:1px solid #e8ecf0; margin-bottom:16px; gap:2px;">
+                        <button class="info-panel-tab active" data-tab="contacto" onclick="switchInfoPanelTab(this)"
+                            style="flex:1; padding:8px 4px; background:none; border:none; border-bottom:2px solid #3498db;
+                                   color:#2c3e50; font-size:12px; font-weight:600; cursor:pointer;">
+                            📬 Contacto
+                        </button>
+                        <button class="info-panel-tab" data-tab="documentacion" onclick="switchInfoPanelTab(this)"
+                            style="flex:1; padding:8px 4px; background:none; border:none; border-bottom:2px solid transparent;
+                                   color:#95a5a6; font-size:12px; cursor:pointer;">
+                            🗺️ OGC
+                        </button>
+                        <button class="info-panel-tab" data-tab="creditos" onclick="switchInfoPanelTab(this)"
+                            style="flex:1; padding:8px 4px; background:none; border:none; border-bottom:2px solid transparent;
+                                   color:#95a5a6; font-size:12px; cursor:pointer;">
+                            📖 Docs
+                        </button>
+                    </div>
+
+                    <!-- Contenidos -->
+                    <div id="info-panel-contacto">
+                        <!-- Información de Contacto -->
+                        <table class="tabla-contacto">
+                            <tr>
+                                <th>Autor</th>
+                                <td>Jorge García Sanz</td>
+                            </tr>
+                            <tr>
+                                <th>Correo</th>
+                                <td>jorge.gsanz@alumnos.upm.es</td>
+                            </tr>
+                            <tr>
+                                <th>Titulación</th>
+                                <td>Grado en Ingeniería de la Tecnologías de la Información Geoespacial</td>
+                            </tr>
+                            <tr>
+                                <th>Universidad</th>
+                                <td>Universidad Politécnica de Madrid</td>
+                            </tr>
+                        </table>
+                        <br><br><br><p style="font-size:12px; line-height:1.6;">Parte de este TFG se ha desarrollado en el marco del proyecto Twin-ER: Gemelo Digital Piloto de Riesgo Sísmico (PID2023-149468NB-I00). El proyecto Twin-ER corresponde a la convocatoria de Proyectos de Generación de Conocimiento 2023 del Plan Estatal de Investigación Científica, Técnica y de Innovación 2021-2023 de España, con financiación del Ministerio de Ciencia, Innovación y Universidades -Agencia Estatal de Investigación- y del Fondo Europeo de Desarrollo Regional (MCIU/AEI/10.13039/501100011033/FEDER, UE).</p><br>
+                        <div><img src="/static/img/Twin-ER.png" alt="Twin-ER" style="width: 290px; height: auto;"></div>
+                        <div><img src="/static/img/Gobierno.png" alt="Gobierno" style="width: 290px; height: auto;"></div>
+                    </div>
+                    
+                    <div id="info-panel-documentacion" style="display:none; font-size:12px; color:#ecf0f1; line-height:1.6;">
+
+                        <!-- Servicios OGC -->
+                        <div style="background:#1a2a3a; border-radius:8px; padding:12px; margin-bottom:10px;">
+                            <div style="font-weight:700; font-size:13px; color:#3498db; margin-bottom:8px;">🌐 Servicios OGC disponibles</div>
+
+                            <div style="margin-bottom:10px;">
+                                <div style="font-weight:600; color:#e67e22; margin-bottom:4px;">WMS — Web Map Service 1.3.0</div>
+                                <div style="color:#bdc3c7; margin-bottom:4px;">Visualiza las capas como imágenes georreferenciadas. Compatible con QGIS, ArcGIS y cualquier cliente OGC.</div>
+                                <div style="background:#0d1b2a; border-radius:5px; padding:6px 8px; font-family:monospace; font-size:11px; color:#2ecc71; word-break:break-all;">
+                                    GET /wms?SERVICE=WMS&amp;REQUEST=GetCapabilities
+                                </div>
+                                <div style="margin-top:5px; display:flex; gap:5px; flex-wrap:wrap;">
+                                    <span style="background:#2c3e50; border-radius:4px; padding:2px 7px; font-size:11px;">GetCapabilities</span>
+                                    <span style="background:#2c3e50; border-radius:4px; padding:2px 7px; font-size:11px;">GetMap</span>
+                                    <span style="background:#2c3e50; border-radius:4px; padding:2px 7px; font-size:11px;">GetFeatureInfo</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <div style="font-weight:600; color:#e67e22; margin-bottom:4px;">WFS — Web Feature Service 2.0.0</div>
+                                <div style="color:#bdc3c7; margin-bottom:4px;">Descarga features vectoriales en GeoJSON o GML 3.2. Soporta filtros por BBOX y límite de features.</div>
+                                <div style="background:#0d1b2a; border-radius:5px; padding:6px 8px; font-family:monospace; font-size:11px; color:#2ecc71; word-break:break-all;">
+                                    GET /wfs?SERVICE=WFS&amp;REQUEST=GetCapabilities
+                                </div>
+                                <div style="margin-top:5px; display:flex; gap:5px; flex-wrap:wrap;">
+                                    <span style="background:#2c3e50; border-radius:4px; padding:2px 7px; font-size:11px;">GetCapabilities</span>
+                                    <span style="background:#2c3e50; border-radius:4px; padding:2px 7px; font-size:11px;">DescribeFeatureType</span>
+                                    <span style="background:#2c3e50; border-radius:4px; padding:2px 7px; font-size:11px;">GetFeature</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Capas -->
+                        <div style="background:#1a2a3a; border-radius:8px; padding:12px; margin-bottom:10px;">
+                            <div style="font-weight:700; font-size:13px; color:#3498db; margin-bottom:8px;">🗂️ Capas expuestas</div>
+                            <table style="width:100%; border-collapse:collapse; font-size:11px;">
+                                <thead>
+                                    <tr style="color:#7f8c8d; border-bottom:1px solid #2c3e50;">
+                                        <th style="text-align:left; padding:4px 6px;">Nombre</th>
+                                        <th style="text-align:left; padding:4px 6px;">Tipo</th>
+                                        <th style="text-align:left; padding:4px 6px;">Descripción</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr style="border-bottom:1px solid #1e2d3d;">
+                                        <td style="padding:4px 6px; font-family:monospace; color:#2ecc71;">georuta:vias</td>
+                                        <td style="padding:4px 6px; color:#bdc3c7;">LineString</td>
+                                        <td style="padding:4px 6px; color:#bdc3c7;">Red viaria OSM</td>
+                                    </tr>
+                                    <tr style="border-bottom:1px solid #1e2d3d;">
+                                        <td style="padding:4px 6px; font-family:monospace; color:#2ecc71;">georuta:puntos</td>
+                                        <td style="padding:4px 6px; color:#bdc3c7;">Point</td>
+                                        <td style="padding:4px 6px; color:#bdc3c7;">Puntos de interés</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding:4px 6px; font-family:monospace; color:#2ecc71;">georuta:portales</td>
+                                        <td style="padding:4px 6px; color:#bdc3c7;">Point</td>
+                                        <td style="padding:4px 6px; color:#bdc3c7;">Numeración postal</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- QGIS -->
+                        <div style="background:#1a2a3a; border-radius:8px; padding:12px; margin-bottom:10px;">
+                            <div style="font-weight:700; font-size:13px; color:#3498db; margin-bottom:8px;">🛠️ Conexión desde QGIS</div>
+                            <div style="color:#bdc3c7; margin-bottom:6px;"><span style="color:#e67e22; font-weight:600;">WMS:</span> Capa → Añadir capa WMS/WMTS</div>
+                            <div style="background:#0d1b2a; border-radius:5px; padding:5px 8px; font-family:monospace; font-size:11px; color:#2ecc71; margin-bottom:8px;">http://localhost:5000/wms</div>
+                            <div style="color:#bdc3c7; margin-bottom:6px;"><span style="color:#e67e22; font-weight:600;">WFS:</span> Capa → Añadir capa WFS/OGC API</div>
+                            <div style="background:#0d1b2a; border-radius:5px; padding:5px 8px; font-family:monospace; font-size:11px; color:#2ecc71;">http://localhost:5000/wfs</div>
+                        </div>
+
+                        <!-- Ejemplos GetFeature -->
+                        <div style="background:#1a2a3a; border-radius:8px; padding:12px;">
+                            <div style="font-weight:700; font-size:13px; color:#3498db; margin-bottom:8px;">📋 Ejemplos de consulta</div>
+                            <div style="color:#7f8c8d; font-size:11px; margin-bottom:4px;">Obtener vías en GeoJSON:</div>
+                            <div style="background:#0d1b2a; border-radius:5px; padding:5px 8px; font-family:monospace; font-size:10px; color:#2ecc71; word-break:break-all; margin-bottom:8px;">
+                                /wfs?SERVICE=WFS&amp;REQUEST=GetFeature&amp;TYPENAME=georuta:vias&amp;outputFormat=application/json&amp;COUNT=100
+                            </div>
+                            <div style="color:#7f8c8d; font-size:11px; margin-bottom:4px;">Filtrar por BBOX:</div>
+                            <div style="background:#0d1b2a; border-radius:5px; padding:5px 8px; font-family:monospace; font-size:10px; color:#2ecc71; word-break:break-all;">
+                                /wfs?SERVICE=WFS&amp;REQUEST=GetFeature&amp;TYPENAME=georuta:puntos&amp;BBOX=-1.88,37.53,-1.75,37.60&amp;outputFormat=application/json
+                            </div>
+                        </div>
+
+                    </div>
+                    <div id="info-panel-creditos" style="display:none;">
+                        <!-- Anexo A — Manual de usuario -->
+                        <p style="font-size:13px; color:#2c3e50; font-weight:600; margin-bottom:10px;">📚 Documentación del proyecto</p>
+                        <a href="static/data/GeoRuta_Anexo_A_Manual_Usuario.pptx" download
+                        style="display:flex; align-items:center; gap:10px; padding:10px 12px;
+                                background:#eaf3fb; border:1px solid #aed6f1; border-radius:8px;
+                                text-decoration:none; color:#2471a3; font-size:13px; font-weight:600;
+                                transition:background 0.2s;"
+                        onmouseover="this.style.background='#d6eaf8'"
+                        onmouseout="this.style.background='#eaf3fb'">
+                            <span style="font-size:22px;">📊</span>
+                            <span>
+                                Anexo A — Manual de Usuario<br>
+                                <span style="font-size:11px; color:#5d6d7e; font-weight:400;">Presentación PowerPoint (.pptx)</span>
+                            </span>
+                        </a>
+                        
+                        <p style="font-size:11px; color:#95a5a6; margin-top:10px; font-style:italic;">
+                            El archivo se descarga directamente desde el servidor.<br><br>
+                        </p>
+                        <!-- Anexo B — Manual de instalación -->
+                        <a href="static/data/GeoRuta_Anexo_B_Manual_Instalacion.pptx" download
+                        style="display:flex; align-items:center; gap:10px; padding:10px 12px;
+                                background:#eaf3fb; border:1px solid #aed6f1; border-radius:8px;
+                                text-decoration:none; color:#2471a3; font-size:13px; font-weight:600;
+                                transition:background 0.2s;"
+                        onmouseover="this.style.background='#d6eaf8'"
+                        onmouseout="this.style.background='#eaf3fb'">
+                            <span style="font-size:22px;">📊</span>
+                            <span>
+                                Anexo B — Manual de instalación<br>
+                                <span style="font-size:11px; color:#5d6d7e; font-weight:400;">Presentación PowerPoint (.pptx)</span>
+                            </span>
+                        </a>
+                        
+                        <p style="font-size:11px; color:#95a5a6; margin-top:10px; font-style:italic;">
+                            El archivo se descarga directamente desde el servidor.<br><br>
+                        </p>
+                        <!-- Anexo C — API REST -->
+                        <a href="static/data/GeoRuta_Anexo_C_API_REST.pptx" download
+                        style="display:flex; align-items:center; gap:10px; padding:10px 12px;
+                                background:#eaf3fb; border:1px solid #aed6f1; border-radius:8px;
+                                text-decoration:none; color:#2471a3; font-size:13px; font-weight:600;
+                                transition:background 0.2s;"
+                        onmouseover="this.style.background='#d6eaf8'"
+                        onmouseout="this.style.background='#eaf3fb'">
+                            <span style="font-size:22px;">📊</span>
+                            <span>
+                                Anexo C — API REST<br>
+                                <span style="font-size:11px; color:#5d6d7e; font-weight:400;">Presentación PowerPoint (.pptx)</span>
+                            </span>
+                        </a>
+                        
+                        <p style="font-size:11px; color:#95a5a6; margin-top:10px; font-style:italic;">
+                            El archivo se descarga directamente desde el servidor.<br><br>
+                        </p>
+                        <!-- Anexo D — Datos de entrada -->
+                        <a href="static/data/GeoRuta_Anexo_D_Datos_Entrada.pptx" download
+                        style="display:flex; align-items:center; gap:10px; padding:10px 12px;
+                                background:#eaf3fb; border:1px solid #aed6f1; border-radius:8px;
+                                text-decoration:none; color:#2471a3; font-size:13px; font-weight:600;
+                                transition:background 0.2s;"
+                        onmouseover="this.style.background='#d6eaf8'"
+                        onmouseout="this.style.background='#eaf3fb'">
+                            <span style="font-size:22px;">📊</span>
+                            <span>
+                                Anexo D — Datos de entrada<br>
+                                <span style="font-size:11px; color:#5d6d7e; font-weight:400;">Presentación PowerPoint (.pptx)</span>
+                            </span>
+                        </a>
+                        
+                        <p style="font-size:11px; color:#95a5a6; margin-top:10px; font-style:italic;">
+                            El archivo se descarga directamente desde el servidor.<br>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- ── Sección Momento ── -->
+                <div class="momento-section" id="momento-section" style="display: none;">
+                    <h3 style="margin-bottom: 20px; font-size: 14px; color: #2c3e50; padding-bottom: 8px; border-bottom: 2px solid #3498db">
+                        ⏱️ Simulación Temporal
+                    </h3>
+
+                    <!-- Selector de día -->
+                    <div style="margin-bottom: 20px;">
+                        <label style="display: block; font-size: 13px; color: #2c3e50; margin-bottom: 8px; font-weight: 600;">
+                            📅 Día de la semana
+                        </label>
+                        <select id="select-dia" style="width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #dfe6e9; font-size: 14px; background: white;" onchange="if(window.estadoTemporal) { window.estadoTemporal.dia = parseInt(this.value); if(typeof actualizarDisplayHora === 'function') actualizarDisplayHora(); clearTimeout(window.simDebounce); window.simDebounce = setTimeout(function(){ if(window.estadoTemporal && window.estadoTemporal.activo && typeof aplicarSimulacionTemporal === 'function') aplicarSimulacionTemporal(); }, 300); }">
+                            <option value="1">Lunes</option>
+                            <option value="2">Martes</option>
+                            <option value="3">Miércoles</option>
+                            <option value="4">Jueves</option>
+                            <option value="5">Viernes</option>
+                            <option value="6">Sábado</option>
+                            <option value="7">Domingo</option>
+                        </select>
+                    </div>
+
+                    <!-- Selector de hora -->
+                    <div style="margin-bottom: 20px;">
+                        <label style="display: block; font-size: 13px; color: #2c3e50; margin-bottom: 8px; font-weight: 600;">
+                            🕐 Hora del día
+                        </label>
+                        
+                        <!-- Display de hora -->
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                            <span id="display-hora" style="font-size: 28px; font-weight: bold; color: #3498db; font-family: var(--font-base, inherit); transition: transform 0.15s ease-in-out;">
+                                12:00
+                            </span>
+                            <button class="upload-btn" onclick="if(typeof establecerHoraActual === 'function') establecerHoraActual();" style="padding: 8px 12px; font-size: 12px; background: #95a5a6;">
+                                🕐 Hora actual
+                            </button>
+                        </div>
+
+                        <!-- Slider de hora -->
+                        <input 
+                            type="range" 
+                            id="slider-hora" 
+                            min="0" 
+                            max="24" 
+                            step="0.25" 
+                            value="12"
+                            style="width: 100%; height: 8px; border-radius: 5px; background: linear-gradient(to right, #34495e 0%, #3498db 25%, #f39c12 50%, #e74c3c 75%, #34495e 100%); outline: none; cursor: pointer;"
+                            oninput="if(window.estadoTemporal) { window.estadoTemporal.hora = parseFloat(this.value); if(typeof actualizarDisplayHora === 'function') actualizarDisplayHora(); clearTimeout(window.simDebounce); window.simDebounce = setTimeout(function(){ if(window.estadoTemporal && window.estadoTemporal.activo && typeof aplicarSimulacionTemporal === 'function') aplicarSimulacionTemporal(); }, 400); }"
+                            onchange="if(window.estadoTemporal) { window.estadoTemporal.hora = parseFloat(this.value); if(typeof actualizarDisplayHora === 'function') actualizarDisplayHora(); clearTimeout(window.simDebounce); window.simDebounce = setTimeout(function(){ if(window.estadoTemporal && window.estadoTemporal.activo && typeof aplicarSimulacionTemporal === 'function') aplicarSimulacionTemporal(); }, 400); }">
+                        
+                        <!-- Marcadores de hora -->
+                        <div style="display: flex; justify-content: space-between; margin-top: 5px; font-size: 10px; color: #7f8c8d;">
+                            <span>00h</span>
+                            <span>06h</span>
+                            <span>12h</span>
+                            <span>18h</span>
+                            <span>24h</span>
+                        </div>
+                    </div>
+
+                    <!-- Contexto actual -->
+                    <div id="contexto-momento" style="margin-bottom: 20px; padding: 12px; background: #ecf0f1; border-radius: 6px; border-left: 4px solid #3498db; transition: all 0.3s ease;">
+                        <div style="font-size: 12px; color: #2c3e50; margin-bottom: 8px;">
+                            <strong>📍 Contexto actual:</strong>
+                        </div>
+                        <div id="texto-contexto" style="font-size: 11px; color: #7f8c8d; line-height: 1.6;">
+                            Selecciona un día y hora para analizar el contexto urbano
+                        </div>
+                    </div>
+
+                    <!-- Botones de control -->
+                    <div class="botonera" style="display: flex; gap: 8px; margin-bottom: 20px;">
+                        <button class="upload-btn" onclick="if(window.estadoTemporal && typeof aplicarSimulacionTemporal === 'function') { window.estadoTemporal.activo = true; aplicarSimulacionTemporal(); }" style="flex: 1; background: #27ae60;">
+                            ▶️ Activar
+                        </button>
+                        <button class="upload-btn" onclick="if(typeof desactivarSimulacionTemporal === 'function') desactivarSimulacionTemporal();" style="flex: 1; background: #e74c3c;">
+                            ⏹️ Desactivar
+                        </button>
+                    </div>
+
+                    <!-- Estadísticas temporales -->
+                    <div id="stats-tiempo" style="display: none; padding: 12px; background: #fff3cd; border-radius: 6px; border-left: 4px solid #f39c12; margin-bottom: 15px; font-size: 12px;">
+                        <!-- Se llena dinámicamente -->
+                    </div>
+
+                    <!-- Leyenda de intensidad -->
+                    <div style="margin-top: 20px;">
+                        <h4 style="font-size: 13px; margin-bottom: 10px; color: #2c3e50;">
+                            🎨 Categorías de ocupación
+                        </h4>
+                        <div class="legend">
+                            <div style="display: flex; align-items: center; margin-bottom: 8px;">
+                                <div style="width: 20px; height: 20px; background: #FF6B35; border-radius: 3px; margin-right: 8px;"></div>
+                                <span style="font-size: 12px;"><strong>🏫 Colegios</strong> (L-V: 8-9h, 13:30-14:30h, 17-18h)</span>
+                            </div>
+                            <div style="display: flex; align-items: center; margin-bottom: 8px;">
+                                <div style="width: 20px; height: 20px; background: #9B59B6; border-radius: 3px; margin-right: 8px;"></div>
+                                <span style="font-size: 12px;"><strong>⛪ Iglesias</strong> (Domingo: 10-13h)</span>
+                            </div>
+                            <div style="display: flex; align-items: center; margin-bottom: 8px;">
+                                <div style="width: 20px; height: 20px; background: #3498DB; border-radius: 3px; margin-right: 8px;"></div>
+                                <span style="font-size: 12px;"><strong>🏢 Oficinas</strong> (L-V: 8-9h, 14-15h, 18-19h)</span>
+                            </div>
+                            <div style="display: flex; align-items: center;">
+                                <div style="width: 20px; height: 20px; background: #E74C3C; border-radius: 3px; margin-right: 8px;"></div>
+                                <span style="font-size: 12px;"><strong>🍽️ Ocio</strong> (V-S-D: 20-24h, 12-15h)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Botón Editar Calendario: solo visible para admin -->
+                    <button id="btn-calendario-momento" class="upload-btn"
+                        style="width:100%;background:#2c3e50;display:none;margin-top:8px;"
+                        onclick="abrirCalendario()">
+                        📅 Editar Calendario
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Widget flotante de búsqueda -->
+        <div id="map-search-widget" class="map-search-widget">
+            <div class="msw-bar">
+                <input type="text" id="msw-input" class="msw-input" placeholder="Buscar calle, número… ej: Gran Vía 4"
+                    autocomplete="off"
+                    oninput="buscarDireccion(this.value)"
+                    onkeydown="if(event.key==='Escape'){ this.value=''; cerrarResultados(); }">
+                <button class="msw-search-btn" onclick="buscarDireccion(document.getElementById('msw-input').value)">🔍</button>
+                <button class="msw-como-llegar-btn" onclick="mostrarMswPanel()">🧭 Cómo llegar</button>
+            </div>
+            <div id="msw-resultados" class="msw-resultados" style="display:none;"></div>
+            <div id="msw-panel" class="msw-panel" style="display:none;">
+                <div class="msw-panel-header">
+                    <span class="msw-panel-titulo">Cómo llegar</span>
+                    <div class="msw-panel-actions">
+                        <!-- AÑADIR ESTE BOTÓN -->
+                        <button id="msw-historial-btn" onclick="toggleHistorial()" title="Historial de rutas">🕐</button>
+                        <button id="msw-toggle-btn" class="msw-toggle-btn" onclick="toggleMswMinimizar()" title="Minimizar panel">─</button>
+                        <button class="msw-cerrar-btn" onclick="cerrarMsw()">✕</button>
+                    </div>
+                </div>
+                <div class="msw-vehiculos" style="display:flex;align-items:center;gap:6px;">
+                    <button id="msw-btn-coche"  class="msw-vehiculo active" onclick="seleccionarVehiculo('coche')">🚗 Veh. Ligero</button>
+                    <button id="msw-btn-camion" class="msw-vehiculo"        onclick="seleccionarVehiculo('camion')">🚛 Veh. Pesado</button>
+                    <button id="msw-btn-emergencia"
+                        onclick="toggleEmergencia()"
+                        title="Modo Emergencia"
+                        style="border:1px solid #e74c3c;border-radius:6px;background:none;
+                               color:#e74c3c;cursor:pointer;font-size:16px;padding:3px 7px;
+                               line-height:1;flex-shrink:0;transition:background 0.15s,color 0.15s;">🚨</button>
+                </div>
+
+                <!-- Dropdown opciones de emergencia (visible solo cuando emergencia está activa) -->
+                <div id="emergencia-opciones-dropdown" style="display:none;
+                    background:#fff3f3;border:1px solid #e74c3c;border-radius:8px;
+                    padding:8px 12px;margin:4px 0 2px;font-size:12px;">
+                    <div style="font-size:11px;font-weight:700;color:#c0392b;margin-bottom:7px;
+                                display:flex;align-items:center;gap:4px;">
+                        🚨 Privilegios de emergencia
+                    </div>
+                    <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer;color:#2c3e50;">
+                        <input type="checkbox" id="emerg-chk-velocidad" checked
+                            onchange="toggleEmergenciaOpcion('velocidad')"
+                            style="accent-color:#e74c3c;width:14px;height:14px;cursor:pointer;">
+                        <span><strong>Velocidad máx.</strong> <span style="color:#7f8c8d;font-size:11px;"> /+20 km/h</span></span>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer;color:#2c3e50;">
+                        <input type="checkbox" id="emerg-chk-giros" checked
+                            onchange="toggleEmergenciaOpcion('giros')"
+                            style="accent-color:#e74c3c;width:14px;height:14px;cursor:pointer;">
+                        <span><strong>Giros</strong> <span style="color:#7f8c8d;font-size:11px;"> /giros libres</span></span>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:#2c3e50;">
+                        <input type="checkbox" id="emerg-chk-sentido" checked
+                            onchange="toggleEmergenciaOpcion('sentido')"
+                            style="accent-color:#e74c3c;width:14px;height:14px;cursor:pointer;">
+                        <span><strong>Sentido</strong> <span style="color:#7f8c8d;font-size:11px;"> /contramano en urbano</span></span>
+                    </label>
+                </div>
+                <div class="msw-puntos" style="position:relative;">
+                    <div class="msw-punto-row">
+                        <span class="msw-punto-dot origen">●</span>
+                        <div id="msw-origen-label" class="msw-punto-label placeholder" onclick="iniciarSeleccionOrigen()">Elige un punto de origen…</div>
+                    </div>
+                    <button onclick="invertirPuntos()" title="Invertir punto de partida y destino"
+                        style="position:absolute;right:4px;top:50%;transform:translateY(-50%);
+                               background:none;border:1px solid #bdc3c7;border-radius:50%;
+                               width:28px;height:28px;cursor:pointer;font-size:15px;
+                               display:flex;align-items:center;justify-content:center;
+                               color:#555;transition:background 0.15s;"
+                        onmouseover="this.style.background='#f0f4f8'"
+                        onmouseout="this.style.background='none'">⇅</button>
+                    <div class="msw-divider"></div>
+                    <div class="msw-punto-row">
+                        <span class="msw-punto-dot destino">📍</span>
+                        <div id="msw-destino-label" class="msw-punto-label placeholder" onclick="iniciarSeleccionDestino()">Elige un destino…</div>
+                    </div>
+                </div>
+                <!-- Botón Calcular ruta / Barra de progreso inline -->
+                <div id="msw-calcular-wrap" style="padding:8px 12px 0;">
+                    <button id="msw-btn-calcular"
+                        onclick="msw_lanzarCalculo()"
+                        style="width:100%;padding:10px;border:none;border-radius:8px;
+                               background:linear-gradient(135deg,#2980b9,#3498db);
+                               color:#fff;font-size:13px;font-weight:700;cursor:pointer;
+                               display:flex;align-items:center;justify-content:center;gap:6px;
+                               box-shadow:0 2px 8px rgba(52,152,219,0.35);
+                               transition:opacity 0.15s,transform 0.1s;"
+                        onmouseover="this.style.opacity='0.88'"
+                        onmouseout="this.style.opacity='1'"
+                        onmousedown="this.style.transform='scale(0.97)'"
+                        onmouseup="this.style.transform='scale(1)'">
+                        🗺️ Calcular ruta
+                    </button>
+                    <div id="msw-progreso-inline" style="display:none;padding:4px 0 2px;">
+                        <div style="background:#e0e0e0;border-radius:6px;height:8px;overflow:hidden;margin-bottom:5px;">
+                            <div id="msw-progreso-fill"
+                                style="height:100%;width:0%;border-radius:6px;
+                                       background:linear-gradient(90deg,#3498db,#2ecc71);
+                                       transition:width 0.3s ease;
+                                       animation:progress-animation 1.5s ease-in-out infinite;"></div>
+                        </div>
+                        <span id="msw-progreso-text"
+                            style="font-size:11px;color:#7f8c8d;display:block;text-align:center;">
+                            Calculando ruta…
+                        </span>
+                    </div>
+                    <!-- Resultados de la ruta (tiempo, distancia, etc.) -->
+                    <div id="msw-resultados-ruta" style="display:none;margin-top:10px;padding:10px 12px;background:#fff;border-radius:8px;border:1px solid #e8ecf0;">
+                        <!-- Icono vehículo + nombre de vía -->
+                        <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px;">
+                            <span id="msw-icono-vehiculo" style="font-size:15px;">🚗</span>
+                            <span style="font-size:12px;color:#6b7280;">por</span>
+                            <span id="msw-nombre-via" style="font-size:12px;font-weight:600;color:#374151;">—</span>
+                        </div>
+                        <!-- Tiempo grande -->
+                        <div style="display:flex;align-items:baseline;gap:4px;">
+                            <span id="msw-tiempo-minutos" style="font-size:22px;font-weight:700;color:#1a1a1a;">—</span>
+                        </div>
+                        <!-- Distancia en gris debajo -->
+                        <div style="margin-top:1px;">
+                            <span id="msw-distancia-km" style="font-size:13px;color:#6b7280;">—</span>
+                            <span style="font-size:13px;color:#6b7280;"> km</span>
+                        </div>
+                        <!-- Fila secundaria: velocidad y tipo de vía -->
+                        <div style="display:flex;align-items:center;gap:4px;margin-top:6px;padding-top:6px;border-top:1px solid #f3f4f6;">
+                            <span style="font-size:11px;color:#9ca3af;">Velocidad media</span>
+                            <span id="msw-velocidad" style="font-size:11px;color:#9ca3af;">—</span>
+                            <span style="font-size:11px;color:#9ca3af;">km/h</span>
+                            <span style="font-size:11px;color:#d1d5db;">·</span>
+                            <span id="msw-tipo-via" style="font-size:11px;color:#9ca3af;">—</span>
+                        </div>
+                        <!-- Información temporal (hora de salida y llegada) -->
+                        <div id="msw-info-temporal" style="margin-top:8px;padding-top:8px;border-top:1px solid #f3f4f6;font-size:11px;color:#9ca3af;"></div>
+                    </div>
+                </div>
+
+                <div class="msw-opciones">
+                    <!-- Botón "Salir ahora" con desplegable -->
+                    <div style="position:relative;">
+                        <button class="msw-opcion-btn" id="btn-salir-ahora-msw"
+                            onclick="toggleSalirAhoraDropdown()"
+                            style="display:flex;align-items:center;gap:6px;">
+                            <span id="salir-ahora-label">🕐 Salir ahora</span>
+                            <span style="font-size:10px;">▾</span>
+                        </button>
+                        <!-- Dropdown -->
+                        <div id="salir-ahora-dropdown" style="display:none;position:absolute;
+                            top:calc(100% + 4px);left:0;background:#fff;border-radius:8px;
+                            box-shadow:0 4px 20px rgba(0,0,0,0.18);z-index:3000;
+                            min-width:180px;overflow:hidden;border:1px solid #e0e0e0;">
+                            <button onclick="seleccionarModoTiempo('ahora')"
+                                class="salir-dropdown-item" id="sdrop-ahora">🕐 Salir ahora</button>
+                            <button onclick="seleccionarModoTiempo('salir')"
+                                class="salir-dropdown-item" id="sdrop-salir">📅 Salir a las</button>
+                            <button onclick="seleccionarModoTiempo('llegar')"
+                                class="salir-dropdown-item" id="sdrop-llegar">🎯 Llegar antes de las</button>
+                        </div>
+                    </div>
+
+                    <!-- Selector de hora y fecha (visible en modos salir/llegar) -->
+                    <div id="salir-datetime-picker" style="display:none;
+                        background:#f8f9fa;border-radius:8px;padding:8px;
+                        border:1px solid #e0e0e0;margin-top:4px;width:100%;">
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                            <span id="salir-datetime-icon" style="font-size:13px;">📅</span>
+                            <input type="time" id="salir-hora-input"
+                                style="border:1px solid #ccc;border-radius:5px;padding:4px 6px;
+                                       font-size:13px;color:#2c3e50;flex:1;min-width:80px;"
+                                onchange="onSalirDatetimeChange()">
+                            <input type="date" id="salir-fecha-input"
+                                style="border:1px solid #ccc;border-radius:5px;padding:4px 6px;
+                                       font-size:13px;color:#2c3e50;flex:1;min-width:110px;"
+                                onchange="onSalirDatetimeChange()">
+                        </div>
+                        <!-- Info coeficiente -->
+                        <div id="salir-coef-info" style="margin-top:6px;font-size:11px;
+                            color:#7f8c8d;display:flex;align-items:center;gap:4px;"></div>
+                    </div>
+
+                    <button class="msw-opcion-btn" id="msw-btn-obstaculo" onclick="activarModoObstaculo()">🚧 Obstáculos</button>
+                    <button class="msw-opcion-btn" id="msw-btn-evento" onclick="activarModoEvento()" style="display:none;">🎪 Evento</button>
+
+                </div>
+            </div>
+        </div>
+
+        <!-- Mapa -->
+        <div id="map" style="background:#d1d5db;">
+        </div>
+
+        <!-- Panel Derecho -->
+
+    </div>
+
+    <!-- Controles del mapa (home, capas base) — fuera del #map para que
+         position:fixed no quede atrapado en el stacking context del mapa -->
+    <div class="map-controls" id="map-controls">
+        <button class="control-btnHome" onclick="resetView()" title="Vista inicial">🏠</button>
+        <button class="control-btnHome" id="btn-capa-compartida" title="Abrir capa de obstáculos compartida" onclick="abrirCapaCompartida()">🚧</button>
+    </div>
+
+    <div id="notification" class="notification" style="display:none;"></div>
+
+    <!-- Scripts -->
+    <script src="{{ url_for('static', filename='js/vendor/leaflet.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/vendor/proj4.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/vendor/jspdf.umd.min.js') }}"></script>
+    
+    <!-- map/ -->
+    <script src="{{ url_for('static', filename='js/map/projection-utils.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/map/map-config.js') }}"></script>
+
+    <!-- layers/ (orden importante: simbología y carriles antes que el gestor) -->
+    <script src="{{ url_for('static', filename='js/layers/symbology.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/layers/lane-management.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/layers/layer-manager.js') }}"></script>
+
+    <!-- legend/ -->
+    <script src="{{ url_for('static', filename='js/legend/legend-manager.js') }}"></script>
+
+    <!-- routing/ -->
+    <script src="{{ url_for('static', filename='js/routing/route-manager.js') }}"></script>
+
+    <!-- routing/ eventos (después de route-manager para el monkey-patch) -->
+    <script src="{{ url_for('static', filename='js/routing/event-manager.js') }}"></script>
+
+    <!-- temporal/ (calendario antes que time.js: time.js llama a obtenerCoeficiente) -->
+    <script src="{{ url_for('static', filename='js/temporal/calendar-manager.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/temporal/time.js') }}"></script>
+
+    <!-- ui/ -->
+    <script src="{{ url_for('static', filename='js/ui/ui-controls.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui/table-manager.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui/loader.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui/alert.js') }}"></script>
+
+    <!-- punto de entrada -->
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+
+
+
+    <div id="table-panel">
+        <div id="table-panel-header">
+            <span id="table-panel-title">📋 Tabla de atributos</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span id="table-panel-info"></span>
+                <button onclick="cerrarTabla()" title="Cerrar"
+                    style="background:transparent;border:none;color:#fff;font-size:18px;cursor:pointer;line-height:1;padding:0 4px;">✕</button>
+            </div>
+        </div>
+        <div id="table-panel-toolbar">
+            <span style="font-size:12px;font-weight:600;color:#2c3e50;white-space:nowrap;">Consulte aquí:</span>
+            <input id="table-cmd" placeholder="Ej: WHERE highway = 'residential'  |  WHERE lanes > 2  |  WHERE name LIKE '%calle%'  |  LIMIT 50">
+            <button class="tp-btn-apply" onclick="updateAttributeTable()">Aplicar</button>
+            <button class="tp-btn-reset" onclick="resetTableFilter()">Restablecer</button>
+            <button class="btn-modo-eliminar" id="btn-editar" onclick="toggleMenuEditar(event)" title="Opciones de edición de columnas">✏️ Editar</button>
+        </div>
+        <div id="table-panel-body">
+            <table>
+                <thead id="table-header"><tr><th>—</th></tr></thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+
+    <!-- Menú flotante opciones editar tabla -->
+    <div id="edit-menu" style="display:none;">
+        <div class="edit-menu-section">Columnas</div>
+        <button class="edit-menu-item" onclick="abrirModalAnadir()">➕ Añadir columna</button>
+        <button class="edit-menu-item" onclick="abrirModalRenombrarColumna()">🔤 Renombrar columna</button>
+        <button class="edit-menu-item" onclick="abrirModalEliminarColumna()">🗑️ Eliminar columna…</button>
+        <button class="edit-menu-item" onclick="activarModoEliminarDesdeMenu()">✕ Eliminar columnas (visual)</button>
+        <button class="edit-menu-item" onclick="abrirModalEditarValores()">✏️ Editar valores…</button>
+        <div class="edit-menu-sep"></div>
+        <div class="edit-menu-section">Filas</div>
+        <button class="edit-menu-item" onclick="abrirModalAnadirFila()">➕ Añadir fila</button>
+        <button class="edit-menu-item" onclick="duplicarFilasSeleccionadas()">📋 Duplicar seleccionadas</button>
+        <button class="edit-menu-item edit-menu-item--danger" onclick="eliminarFilasSeleccionadas()">🗑️ Eliminar seleccionadas</button>
+    </div>
+
+    <!-- Modal genérico de edición -->
+    <div id="table-edit-modal" style="display:none;">
+        <div class="mbox">
+            <div class="mbox-header">
+                <span id="modal-title">Editar</span>
+                <button onclick="cerrarModal()">✕</button>
+            </div>
+            <div class="mbox-body" id="modal-body"></div>
+            <div class="mbox-footer">
+                <button class="mbox-btn-cancel"  onclick="cerrarModal()">Cancelar</button>
+                <button class="mbox-btn-primary" id="modal-confirm" onclick="confirmarModal()">Aplicar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="export-obstaculos-modal" class="export-modal-overlay" style="display:none;">
+        <div class="export-modal-box">
+            <div class="export-modal-header">
+                <span>Exportar obstáculos</span>
+                <button onclick="cerrarModalExportacionObstaculos()">✕</button>
+            </div>
+            <div class="export-modal-body">
+                <label for="export-formato-select">Formato</label>
+                <select id="export-formato-select" onchange="cambiarFormatoExportacionObstaculos()">
+                    <option value="gpkg">GeoPackage (.gpkg)</option>
+                    <option value="shp">Shapefile ZIP (.zip)</option>
+                    <option value="csv">CSV (.csv)</option>
+                </select>
+                <label for="export-filepath-input">Ruta / nombre de archivo</label>
+                <div class="export-path-row">
+                    <input id="export-filepath-input" type="text" placeholder="Pulsa 📁 para seleccionar ubicación y nombre">
+                    <button type="button" class="export-path-browse-btn" onclick="explorarRutaExportacionObstaculos()" title="Examinar carpeta">📁</button>
+                </div>
+                <div class="export-path-note" id="export-filepath-note">
+                    Debes seleccionar una ubicación con 📁 antes de exportar.
+                </div>
+            </div>
+            <div class="export-modal-footer">
+                <button class="mbox-btn-cancel" onclick="cerrarModalExportacionObstaculos()">Cancelar</button>
+                <button class="mbox-btn-primary" onclick="confirmarExportacionObstaculos()">Exportar</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="export-eventos-modal" class="export-modal-overlay" style="display:none;">
+        <div class="export-modal-box">
+            <div class="export-modal-header">
+                <span>Exportar eventos</span>
+                <button onclick="cerrarModalExportacionEventos()">✕</button>
+            </div>
+            <div class="export-modal-body">
+                <label for="export-eventos-formato-select">Formato</label>
+                <select id="export-eventos-formato-select" onchange="cambiarFormatoExportacionEventos()">
+                    <option value="gpkg">GeoPackage (.gpkg)</option>
+                    <option value="shp">Shapefile (.zip)</option>
+                </select>
+                <label for="export-eventos-filepath-input">Ruta / nombre de archivo</label>
+                <div class="export-path-row">
+                    <input id="export-eventos-filepath-input" type="text" placeholder="eventos_2026-04-29.gpkg">
+                    <button type="button" class="export-path-browse-btn" onclick="explorarRutaExportacionEventos()" title="Examinar carpeta">📁</button>
+                </div>
+                <div class="export-path-note" id="export-eventos-filepath-note">
+                    Si no eliges ruta, se descargará en la carpeta de descargas.
+                </div>
+            </div>
+            <div class="export-modal-footer">
+                <button class="mbox-btn-cancel" onclick="cerrarModalExportacionEventos()">Cancelar</button>
+                <button class="mbox-btn-primary" onclick="confirmarExportacionEventos()">Exportar</button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Modal configuración campos de ruta -->
+    <div id="campos-ruta-modal" style="display:none;">
+        <div class="crm-box">
+            <div class="crm-header">
+                <span>⚙️ Configurar atributos de ruta</span>
+                <button onclick="cerrarConfigCamposRuta()">✕</button>
+            </div>
+            <div class="crm-body">
+
+                <p class="crm-hint" style="margin-bottom:12px;">
+                    Selecciona qué columna de tu capa contiene cada dato.<br>
+                    Si no existe, déjalo vacío y se usará el valor por defecto.
+                </p>
+
+                <div class="crm-field">
+                    <label>🏎️ Velocidad máxima <span class="crm-default">(defecto: 50 km/h)</span></label>
+                    <select id="crm-velocidad" onchange="previsualizarCampo('velocidad')"></select>
+                    <div id="crm-preview-velocidad" class="crm-preview"></div>
+                </div>
+                <div class="crm-field">
+                    <label>🔢 Nº de carriles <span class="crm-default">(defecto: 1)</span></label>
+                    <select id="crm-carriles" onchange="previsualizarCampo('carriles')"></select>
+                    <div id="crm-preview-carriles" class="crm-preview"></div>
+                </div>
+
+            </div>
+            <div class="crm-footer">
+                <button class="crm-btn-secondary" onclick="cerrarConfigCamposRuta()">Cancelar</button>
+                <button class="crm-btn-primary"   onclick="guardarConfigCamposRuta()">✅ Guardar y calcular</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Evento Especial -->
+    <div id="evento-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:4000;align-items:center;justify-content:center;">
+        <div class="ev-box">
+            <div class="ev-header">
+                <span>🎪 Nuevo evento especial</span>
+                <button onclick="cerrarModalEvento()">✕</button>
+            </div>
+            <div class="ev-body">
+                <!-- Nombre -->
+                <div class="ev-field">
+                    <label>📋 Nombre del evento</label>
+                    <input id="ev-nombre" type="text" placeholder="Ej: Cabalgata de Reyes, Concierto…"
+                        onkeydown="if(event.key==='Enter') confirmarEvento()">
+                </div>
+                <!-- Fecha y hora -->
+                <div class="ev-row-2">
+                    <div class="ev-field">
+                        <label>📅 Fecha de inicio</label>
+                        <input id="ev-fecha" type="date">
+                    </div>
+                    <div class="ev-field">
+                        <label>🕐 Hora de inicio</label>
+                        <input id="ev-hora" type="time" value="10:00">
+                    </div>
+                </div>
+                <!-- Duración -->
+                <div class="ev-field">
+                    <label>⏱️ Duración estimada (horas)</label>
+                    <input id="ev-duracion" type="number" min="0.5" max="72" step="0.5" value="2" placeholder="Ej: 3">
+                </div>
+                <!-- Nivel de impacto (barrera) -->
+                <div class="ev-field">
+                    <label>🚦 Nivel de impacto en la vía</label>
+                    <!-- Input oculto que guarda el nivel (1-3) -->
+                    <input type="hidden" id="ev-nivel-value" value="1">
+                    <div style="display:flex;gap:6px;margin-top:6px;">
+                        <button id="ev-nivel-btn-1" type="button" onclick="_seleccionarNivelEvento(1)"
+                            style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;
+                                   border:2px solid #f1c40f;background:#f1c40f;color:#333;cursor:pointer;
+                                   font-weight:700;transition:all 0.15s;">
+                            <strong>🟡 Amarillo</strong><br><span style="font-size:10px;">Precaución (+1)</span>
+                        </button>
+                        <button id="ev-nivel-btn-2" type="button" onclick="_seleccionarNivelEvento(2)"
+                            style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;
+                                   border:2px solid #e2e8f0;background:#f1f5f9;color:#374151;cursor:pointer;
+                                   font-weight:500;transition:all 0.15s;">
+                            <strong>🟠 Naranja</strong><br><span style="font-size:10px;">Peligro (+2)</span>
+                        </button>
+                        <button id="ev-nivel-btn-3" type="button" onclick="_seleccionarNivelEvento(3)"
+                            style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;
+                                   border:2px solid #e2e8f0;background:#f1f5f9;color:#374151;cursor:pointer;
+                                   font-weight:500;transition:all 0.15s;">
+                            <strong>🔴 Rojo</strong><br><span style="font-size:10px;">Bloqueado (+3)</span>
+                        </button>
+                    </div>
+                    <div id="ev-nivel-desc" style="font-size:11px;margin-top:6px;color:#f1c40f;font-weight:600;text-align:center;">
+                        Nivel Amarillo — Precaución  (factor x1.5)
+                    </div>
+                </div>
+            </div>
+            <div class="ev-footer">
+                <button class="ev-btn-cancel" onclick="cerrarModalEvento()">Cancelar</button>
+                <button class="ev-btn-ok"     onclick="confirmarEvento()">✅ Crear evento</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Registro / Cambio de nombre -->
+    <!-- ══ Modal de cuenta de usuario ══════════════════════════════════════════ -->
+    <div id="cuenta-modal" class="cuenta-overlay" onclick="if(event.target===this)cerrarModalCuenta()">
+        <div class="cuenta-box">
+
+            <!-- Cabecera -->
+            <div class="cuenta-header">
+                <div class="cuenta-header-info">
+                    <span id="cuenta-header-icon">👤</span>
+                    <div>
+                        <div id="cuenta-header-nombre" style="font-weight:700;font-size:15px;color:#fff;">Mi cuenta</div>
+                        <div id="cuenta-header-rol" style="font-size:11px;color:rgba(255,255,255,0.55);margin-top:1px;">invitado</div>
+                    </div>
+                </div>
+                <button class="cuenta-cerrar" onclick="cerrarModalCuenta()">✕</button>
+            </div>
+
+            <!-- Pestañas -->
+            <div class="cuenta-tabs" id="cuenta-tabs"></div>
+
+            <!-- Cuerpo dinámico -->
+            <div class="cuenta-body" id="cuenta-body"></div>
+
+        </div>
+    </div>
+
+    <style>
+        /* ── Modal cuenta ────────────────────────────────────────────── */
+        .cuenta-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.55);
+            z-index: 9500;
+            align-items: center;
+            justify-content: center;
+        }
+        .cuenta-overlay.open { display: flex; }
+        .cuenta-box {
+            background: #fff;
+            border-radius: 14px;
+            box-shadow: 0 24px 70px rgba(0,0,0,0.35);
+            width: min(560px, 96vw);
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            animation: cuentaIn 0.2s ease;
+        }
+        @keyframes cuentaIn {
+            from { opacity:0; transform: scale(0.94) translateY(8px); }
+            to   { opacity:1; transform: scale(1)    translateY(0); }
+        }
+        .cuenta-header {
+            background: linear-gradient(135deg, #1a3a5c, #2c3e50);
+            padding: 18px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        .cuenta-header-info { display:flex; align-items:center; gap:12px; font-size:28px; }
+        .cuenta-cerrar {
+            background: rgba(255,255,255,0.12);
+            border: 1px solid rgba(255,255,255,0.25);
+            color: #fff;
+            border-radius: 6px;
+            padding: 4px 10px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.15s;
+        }
+        .cuenta-cerrar:hover { background: rgba(255,255,255,0.25); }
+        .cuenta-tabs {
+            display: flex;
+            border-bottom: 2px solid #ecf0f1;
+            flex-shrink: 0;
+            background: #f8f9fa;
+        }
+        .cuenta-tab {
+            padding: 12px 18px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #7f8c8d;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            margin-bottom: -2px;
+            transition: color 0.15s, border-color 0.15s;
+            white-space: nowrap;
+        }
+        .cuenta-tab:hover  { color: #2c3e50; }
+        .cuenta-tab.activa { color: #2980b9; border-bottom-color: #2980b9; }
+        .cuenta-body {
+            overflow-y: auto;
+            flex: 1;
+            padding: 24px;
+        }
+        /* Campos de formulario del modal cuenta */
+        .cm-field { display:flex; flex-direction:column; gap:5px; margin-bottom:14px; }
+        .cm-label { font-size:11px; font-weight:700; color:#7f8c8d; text-transform:uppercase; letter-spacing:0.4px; }
+        .cm-input {
+            padding: 10px 13px;
+            border: 1px solid #dfe6e9;
+            border-radius: 8px;
+            font-size:14px;
+            color:#2c3e50;
+            outline:none;
+            transition: border-color 0.2s;
+        }
+        .cm-input:focus { border-color:#3498db; }
+        .cm-input-wrap { position:relative; display:flex; align-items:center; }
+        .cm-input-wrap .cm-input { flex:1; padding-right:40px; }
+        .cm-pw-toggle {
+            position:absolute; right:8px;
+            background:none; border:none; cursor:pointer; font-size:16px; padding:4px;
+        }
+        .cm-btn {
+            width:100%; padding:11px; border:none; border-radius:8px;
+            font-size:14px; font-weight:700; cursor:pointer;
+            transition: background 0.15s, transform 0.1s;
+            margin-top:4px;
+        }
+        .cm-btn:active { transform: scale(0.98); }
+        .cm-btn-primary  { background:#3498db; color:#fff; }
+        .cm-btn-primary:hover  { background:#2980b9; }
+        .cm-btn-danger   { background:#e74c3c; color:#fff; margin-top:8px; }
+        .cm-btn-danger:hover   { background:#c0392b; }
+        .cm-btn-ghost    { background:#ecf0f1; color:#2c3e50; }
+        .cm-btn-ghost:hover    { background:#dfe6e9; }
+        .cm-sep { border:none; border-top:1px solid #ecf0f1; margin:18px 0; }
+        .cm-msg {
+            padding: 9px 13px;
+            border-radius:7px;
+            font-size:12px;
+            margin-bottom:12px;
+            display:none;
+        }
+        .cm-msg.error   { background:rgba(231,76,60,0.1);  color:#e74c3c; border:1px solid rgba(231,76,60,0.25); display:block; }
+        .cm-msg.success { background:rgba(39,174,96,0.1);  color:#27ae60; border:1px solid rgba(39,174,96,0.25); display:block; }
+        .cm-section-title {
+            font-size:13px; font-weight:700; color:#2c3e50;
+            margin-bottom:14px; padding-bottom:8px;
+            border-bottom:1px solid #ecf0f1;
+        }
+        /* Tabla admin embebida */
+        .cm-admin-wrap { overflow-x:auto; }
+        .cm-admin-wrap table { width:100%; border-collapse:collapse; font-size:12px; }
+        .cm-admin-wrap thead th {
+            background:#f8f9fa; padding:9px 12px;
+            text-align:left; font-weight:700; color:#7f8c8d;
+            text-transform:uppercase; font-size:10px;
+            letter-spacing:0.5px; border-bottom:2px solid #ecf0f1;
+        }
+        .cm-admin-wrap tbody tr { border-bottom:1px solid #f0f3f4; transition:background 0.12s; }
+        .cm-admin-wrap tbody tr:hover { background:#f8fbff; }
+        .cm-admin-wrap tbody td { padding:9px 12px; vertical-align:middle; }
+        .cm-badge {
+            display:inline-flex; align-items:center; gap:3px;
+            padding:2px 8px; border-radius:20px; font-size:10px; font-weight:700;
+        }
+        .cm-badge-admin      { background:#fdeaea; color:#c0392b; }
+        .cm-badge-registrado { background:#eaf4fb; color:#2980b9; }
+        .cm-badge-activo     { background:#eafaf1; color:#1e8449; }
+        .cm-badge-inactivo   { background:#f8f8f8; color:#95a5a6; border:1px solid #ecf0f1; }
+        .cm-admin-actions { display:flex; gap:4px; flex-wrap:wrap; }
+        .cm-admin-btn {
+            padding:4px 8px; border:none; border-radius:5px;
+            font-size:11px; font-weight:600; cursor:pointer; transition: opacity 0.15s;
+        }
+        .cm-admin-btn:hover { opacity:0.8; }
+        .cm-admin-btn-edit   { background:#ecf0f1; color:#2c3e50; }
+        .cm-admin-btn-delete { background:#fdeaea; color:#e74c3c; }
+        .cm-admin-toolbar {
+            display:flex; gap:8px; flex-wrap:wrap;
+            align-items:center; margin-bottom:14px;
+        }
+        .cm-admin-search {
+            flex:1; min-width:140px;
+            padding:7px 12px; border:1px solid #dfe6e9;
+            border-radius:7px; font-size:12px; outline:none;
+        }
+        .cm-admin-search:focus { border-color:#3498db; }
+        /* Subestado del modal admin (formulario de nuevo/editar dentro del mismo modal) */
+        .cm-admin-form { background:#f8f9fa; border-radius:10px; padding:16px; margin-top:14px; }
+        .cm-admin-form .cm-field { margin-bottom:10px; }
+    </style>
+
+    <!-- Panel flotante de obstáculos (derecha del mapa) -->
+    <div id="obstaculos-panel-flotante" style="display:none;">
+        <div class="obs-flotante-header">
+            <span class="obs-flotante-title">🚧 Obstáculos <span id="obs-flotante-contador" class="obs-flotante-badge">0</span></span>
+            <div style="display:flex;gap:4px;">
+                <button id="btn-limpiar-obstaculos" onclick="limpiarObstaculos()" title="Limpiar todos los obstáculos"
+                    style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);
+                           color:#fff;border-radius:5px;padding:2px 8px;font-size:11px;font-weight:600;
+                           cursor:pointer;line-height:1.6;transition:background 0.15s;"
+                    onmouseover="this.style.background='rgba(255,255,255,0.28)'"
+                    onmouseout="this.style.background='rgba(255,255,255,0.15)'">
+                    🗑️ Limpiar
+                </button>
+            </div>
+        </div>
+        <div id="obs-flotante-lista"></div>
+    </div>
+
+    <!-- Panel flotante de eventos (derecha del mapa, debajo del de obstáculos) -->
+    <div id="eventos-panel-flotante" style="display:none;">
+        <div class="ev-flotante-header">
+            <span class="ev-flotante-title">🎪 Eventos <span id="ev-flotante-contador" class="ev-flotante-badge">0</span></span>
+            <button onclick="limpiarEventos()" title="Eliminar todos los eventos"
+                style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);
+                       color:#fff;border-radius:5px;padding:2px 8px;font-size:11px;font-weight:600;
+                       cursor:pointer;line-height:1.6;transition:background 0.15s;"
+                onmouseover="this.style.background='rgba(255,255,255,0.28)'"
+                onmouseout="this.style.background='rgba(255,255,255,0.15)'">
+                🗑️ Limpiar
+            </button>
+        </div>
+        <div id="ev-flotante-lista"></div>
+    </div>
+
+    <!-- Panel flotante de POIs manuales -->
+    <div id="pois-panel-flotante" style="display:none;">
+        <div class="obs-flotante-header" style="background:linear-gradient(135deg,#1a6b3c,#27ae60);">
+            <span class="obs-flotante-title">🪧 POIs <span id="pois-flotante-contador" class="obs-flotante-badge">0</span></span>
+            <div style="display:flex;gap:4px;">
+                <button onclick="limpiarPoisManuales()" title="Limpiar todos los POIs manuales"
+                    style="background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);
+                           color:#fff;border-radius:5px;padding:2px 8px;font-size:11px;font-weight:600;
+                           cursor:pointer;line-height:1.6;transition:background 0.15s;"
+                    onmouseover="this.style.background='rgba(255,255,255,0.28)'"
+                    onmouseout="this.style.background='rgba(255,255,255,0.15)'">
+                    🗑️ Limpiar
+                </button>
+            </div>
+        </div>
+        <div id="pois-flotante-lista"></div>
+    </div>
+
+    <!-- Modal de creación de POI -->
+    <div id="poi-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.5);align-items:center;justify-content:center;">
+        <div class="obstaculo-box" style="width:360px;max-width:95vw;">
+            <div class="obstaculo-titulo" style="cursor:default;">🪧 Nuevo punto de interés</div>
+            <div class="obstaculo-hint">Nombre y Tipo son obligatorios. Dirección y CP se rellenan automáticamente.</div>
+ 
+            <!-- Nombre (obligatorio) -->
+            <div class="obstaculo-field" style="margin-bottom:10px;">
+                <label class="obstaculo-label">Nombre <span style="color:#e74c3c;">*</span></label>
+                <input id="poi-nombre-input" type="text" placeholder="Ej: Colegio San José"
+                    style="width:100%;padding:7px 10px;border:1px solid #ccc;border-radius:6px;
+                           font-size:13px;box-sizing:border-box;margin-top:4px;"
+                    onkeydown="if(event.key==='Escape')cerrarPoiModal();">
+            </div>
+ 
+            <!-- Tipo (obligatorio, editable + datalist) -->
+            <div class="obstaculo-field" style="margin-bottom:10px;">
+                <label class="obstaculo-label">Tipo <span style="color:#e74c3c;">*</span></label>
+                <input id="poi-tipo-input" type="text" list="poi-tipo-datalist"
+                    placeholder="Escribe o elige un tipo…"
+                    style="width:100%;padding:7px 10px;border:1px solid #ccc;border-radius:6px;
+                           font-size:13px;box-sizing:border-box;margin-top:4px;background:#fff;"
+                    onkeydown="if(event.key==='Escape')cerrarPoiModal();">
+                <datalist id="poi-tipo-datalist"></datalist>
+            </div>
+ 
+            <!-- Pedanía (opcional) -->
+            <div class="obstaculo-field" style="margin-bottom:10px;">
+                <label class="obstaculo-label">Pedanía <span style="font-weight:400;color:#95a5a6;">(opcional)</span></label>
+                <input id="poi-pedania-input" type="text" placeholder="Ej: Puerto Lumbreras"
+                    style="width:100%;padding:7px 10px;border:1px solid #ccc;border-radius:6px;
+                           font-size:13px;box-sizing:border-box;margin-top:4px;">
+            </div>
+ 
+            <!-- Teléfono (opcional) -->
+            <div class="obstaculo-field" style="margin-bottom:10px;">
+                <label class="obstaculo-label">Teléfono <span style="font-weight:400;color:#95a5a6;">(opcional)</span></label>
+                <input id="poi-telefono-input" type="tel" placeholder="Ej: 968400000"
+                    style="width:100%;padding:7px 10px;border:1px solid #ccc;border-radius:6px;
+                           font-size:13px;box-sizing:border-box;margin-top:4px;">
+            </div>
+ 
+            <!-- Email (opcional) -->
+            <div class="obstaculo-field" style="margin-bottom:10px;">
+                <label class="obstaculo-label">Email <span style="font-weight:400;color:#95a5a6;">(opcional)</span></label>
+                <input id="poi-email-input" type="email" placeholder="Ej: info@ejemplo.es"
+                    style="width:100%;padding:7px 10px;border:1px solid #ccc;border-radius:6px;
+                           font-size:13px;box-sizing:border-box;margin-top:4px;">
+            </div>
+ 
+            <!-- URL (opcional) -->
+            <div class="obstaculo-field" style="margin-bottom:4px;">
+                <label class="obstaculo-label">URL <span style="font-weight:400;color:#95a5a6;">(opcional)</span></label>
+                <input id="poi-url-input" type="url" placeholder="Ej: www.ejemplo.es"
+                    style="width:100%;padding:7px 10px;border:1px solid #ccc;border-radius:6px;
+                           font-size:13px;box-sizing:border-box;margin-top:4px;">
+            </div>
+ 
+            <!-- Info dirección automática -->
+            <div id="poi-direccion-info" style="display:none;margin-top:8px;padding:6px 10px;
+                background:#eaf3fb;border-radius:5px;font-size:11px;color:#2980b9;border:1px solid #bee3f8;">
+                📍 <span id="poi-direccion-texto"></span>
+            </div>
+ 
+            <div id="poi-error" style="display:none;font-size:12px;color:#e74c3c;
+                   background:rgba(231,76,60,0.12);border-radius:4px;
+                   padding:5px 8px;margin-top:8px;"></div>
+ 
+            <div class="obstaculo-footer" style="margin-top:14px;">
+                <button class="obstaculo-btn-cancel" onclick="cerrarPoiModal()">Cancelar</button>
+                <button class="obstaculo-btn-ok"     onclick="confirmarPoi()">✅ Guardar POI</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal exportar POIs -->
+    <div id="export-pois-modal" class="export-modal-overlay" style="display:none;">
+        <div class="export-modal-box">
+            <div class="export-modal-title">⬆️ Exportar POIs manuales</div>
+            <div class="export-modal-row">
+                <label class="export-modal-label">Formato</label>
+                <select id="export-pois-formato" class="export-modal-select"
+                        onchange="cambiarFormatoExportPois()">
+                    <option value="gpkg">GeoPackage (.gpkg)</option>
+                    <option value="shp">Shapefile (.zip)</option>
+                    <option value="csv">CSV (.csv)</option>
+                </select>
+            </div>
+            <div class="export-modal-row">
+                <label class="export-modal-label">Archivo</label>
+                <div style="display:flex;gap:6px;flex:1;">
+                    <input id="export-pois-filepath" type="text" class="export-modal-input"
+                        placeholder="pois_YYYYMMDD.gpkg">
+                    <button class="export-modal-browse" onclick="explorarRutaExportPois()">📁</button>
+                </div>
+            </div>
+            <div class="export-modal-footer">
+                <button class="export-modal-btn-cancel" onclick="cerrarModalExportPois()">Cancelar</button>
+                <button class="export-modal-btn-ok"     onclick="confirmarExportacionPois()">⬆️ Exportar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal % obstáculo -->
+    <div id="obstaculo-modal" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.5);align-items:center;justify-content:center;">
+        <div class="obstaculo-box">
+
+            <!-- Título editable al doble clic, igual que renombrar en Windows -->
+            <div id="obstaculo-titulo" class="obstaculo-titulo"
+                 onclick="_activarEdicionTitulo(this)"
+                 onmouseenter="if(this.contentEditable!=='true'){this.style.background='rgba(52,152,219,0.15)';this.style.outline='1px dashed rgba(52,152,219,0.5)'}"
+                 onmouseleave="if(this.contentEditable!=='true'){this.style.background='';this.style.outline=''}"
+                 title="Clic para asignar un ID"
+                 style="cursor:pointer;user-select:none;border-radius:4px;padding:2px 6px;transition:background 0.15s,outline 0.15s;">
+                🚧 Nuevo obstáculo
+            </div>
+            <div class="obstaculo-hint">
+                Selecciona el color de la barrera. Cada barrera <strong>sube el nivel</strong> de la vía:<br>
+                🟡 Amarillo +1 · 🟠 Naranja +2 · 🔴 Rojo +3 niveles (Verde→Amarillo→Naranja→Rojo)
+            </div>
+            <div id="obstaculo-id-hint"
+                 style="display:flex;align-items:center;gap:6px;font-size:11px;color:rgba(52,152,219,0.8);margin-bottom:14px;
+                        background:rgba(52,152,219,0.08);border:1px dashed rgba(52,152,219,0.3);
+                        border-radius:5px;padding:5px 9px;">
+                <span style="font-size:14px;">&#x270F;&#xFE0F;</span>
+                <span>Clic en el título para ponerle un ID</span>
+            </div>
+            <div id="obstaculo-id-error"
+                 style="display:none;font-size:12px;color:#e74c3c;
+                        background:rgba(231,76,60,0.12);border-radius:4px;
+                        padding:5px 8px;margin-bottom:10px;">
+            </div>
+
+            <!-- Input oculto que guarda el nivel seleccionado (1-3) -->
+            <input type="hidden" id="obs-nivel-value" value="1">
+
+            <div class="obstaculo-field">
+                <label class="obstaculo-label">Nivel de impacto</label>
+                <div style="display:flex;gap:6px;margin-top:4px;">
+                    <button id="obs-nivel-btn-1" type="button" onclick="_seleccionarNivelObs(1)"
+                        style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;
+                            border:2px solid #f1c40f;background:#f1c40f;color:#333;cursor:pointer;
+                            font-weight:700;transition:all 0.15s;">
+                        <strong>🟡 Amarillo</strong><br><span style="font-size:10px;">Precaución (+1)</span>
+                    </button>
+                    <button id="obs-nivel-btn-2" type="button" onclick="_seleccionarNivelObs(2)"
+                        style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;
+                            border:2px solid #ddd;background:#f8f9fa;color:#555;cursor:pointer;transition:all 0.15s;">
+                        <strong>🟠 Naranja</strong><br><span style="font-size:10px;">Peligro (+2)</span>
+                    </button>
+                    <button id="obs-nivel-btn-3" type="button" onclick="_seleccionarNivelObs(3)"
+                        style="flex:1;padding:8px 4px;font-size:12px;border-radius:6px;
+                            border:2px solid #ddd;background:#f8f9fa;color:#555;cursor:pointer;transition:all 0.15s;">
+                        <strong>🔴 Rojo</strong><br><span style="font-size:10px;">Bloqueado (+3)</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="obstaculo-footer">
+                <button class="obstaculo-btn-cancel" onclick="cerrarObstaculoModal()">Cancelar</button>
+                <button class="obstaculo-btn-ok"     onclick="confirmarObstaculo()">✅ Colocar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Elementos ocultos requeridos por route-manager.js (no visibles en UI) -->
+    <div id="lista-obstaculos" style="display:none;"></div>
+    <div id="lista-obstaculos-vacia" style="display:none;"></div>
+    <span id="obstaculos-contador" style="display:none;">0</span>
+
+    <!-- Widget de información al hacer clic en el mapa -->
+    <div id="click-info-widget" style="display:none;
+        position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+        background:#fff; border-radius:14px;
+        box-shadow:0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.10);
+        z-index:2000; min-width:320px; max-width:420px;
+        font-family:'Segoe UI',system-ui,sans-serif; overflow:hidden;">
+        <div style="display:flex;align-items:center;justify-content:space-between;
+            padding:12px 16px 10px; border-bottom:1px solid #f0f0f0;">
+            <div style="display:flex;align-items:center;gap:8px;">
+                <span style="font-size:18px;">📍</span>
+                <span id="ciw-titulo" style="font-size:14px;font-weight:700;color:#2c3e50;">Cargando...</span>
+            </div>
+            <button onclick="cerrarClickWidget()" style="background:none;border:none;
+                font-size:18px;color:#aab0b7;cursor:pointer;line-height:1;padding:0 2px;"
+                onmouseover="this.style.color='#e74c3c'" onmouseout="this.style.color='#aab0b7'">✕</button>
+        </div>
+        <div style="padding:12px 16px;">
+            <div id="ciw-cuerpo" style="display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px;color:#2c3e50;">
+            </div>
+        </div>
+        <div style="padding:0 16px 14px;display:flex;align-items:center;gap:10px;">
+            <button id="ciw-btn-llegar" onclick="clickWidgetComoLlegar()"
+                style="display:flex;align-items:center;gap:7px;
+                    background:linear-gradient(135deg,#27ae60,#2ecc71);
+                    border:none;border-radius:9px;padding:9px 18px;
+                    color:#fff;font-size:13px;font-weight:700;cursor:pointer;
+                    box-shadow:0 2px 8px rgba(39,174,96,0.30);transition:opacity 0.15s;">
+                <span style="font-size:16px;">➡️</span> Cómo llegar
+            </button>
+            <span id="ciw-coords" style="font-size:11px;color:#aab0b7;font-family:monospace;"></span>
+        </div>
+    </div>
+
+
+    <!-- ui/ (auth, búsqueda y widgets del mapa) -->
+    <script src="{{ url_for('static', filename='js/ui/auth.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui/search.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui/map-widgets.js') }}"></script>
+
+    <!-- Driver.js — tour guiado -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.css">
+    <script src="https://cdn.jsdelivr.net/npm/driver.js@1.3.1/dist/driver.js.iife.js"></script>
+    <script src="{{ url_for('static', filename='js/ui/tutorial.js') }}"></script>
+
+    <!-- Socket.IO + nuevos módulos -->
+    <script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/temporal/realtime.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui/session-persistence.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/ui/history-manager.js') }}"></script>
+
+    <!-- Hook de visibilidad para controles POI según rol.
+         auth.js gestiona admin-*-controls; este script extiende esa lógica
+         para pois-controles-registrado (visible con rol registrado o admin). -->
+    <script>
+    (function() {
+        function sincronizarControlesPoi(rol) {
+            const el = document.getElementById('pois-controles-registrado');
+            if (!el) return;
+            el.style.display = (rol === 'registrado' || rol === 'admin') ? '' : 'none';
+            
+        }
+
+        // Detectar rol inicial desde la API (se llama al cargar la página)
+        fetch('/api/auth/me')
+            .then(r => r.json())
+            .then(data => {
+                window.userRol  = data.rol || 'invitado';
+                window._userRol = window.userRol;   // alias para realtime.js
+                sincronizarControlesPoi(window.userRol);
+            })
+            .catch(() => {});
+
+        // Parchear las funciones globales que auth.js expone para actualizar la UI
+        // cuando el usuario inicia/cierra sesión.
+        const hookFn = function(original) {
+            return function() {
+                const ret = original.apply(this, arguments);
+                fetch('/api/auth/me')
+                    .then(r => r.json())
+                    .then(data => {
+                        window.userRol  = data.rol || 'invitado';
+                        window._userRol = window.userRol;   // alias para realtime.js
+                        sincronizarControlesPoi(window.userRol);
+                    })
+                    .catch(() => {});
+                return ret;
+            };
+        };
+
+        // Esperar a que auth.js defina las funciones y entonces parchearlas
+        const waitAuth = setInterval(function() {
+            if (typeof window.entrar === 'function' || typeof window.cerrarSesion === 'function') {
+                clearInterval (waitAuth);
+                if (typeof window.entrar       === 'function') window.entrar       = hookFn(window.entrar);
+                if (typeof window.cerrarSesion === 'function') window.cerrarSesion = hookFn(window.cerrarSesion);
+                // También parchear abrirModalRegistro por si se llama directamente
+                if (typeof window.abrirModalRegistro === 'function') {
+                    const orig = window.abrirModalRegistro;
+                    window.abrirModalRegistro = function() {
+                        const ret = orig.apply(this, arguments);
+                        fetch('/api/auth/me').then(r=>r.json()).then(d=>_sincronizarControlesPoi(d.rol||'invitado')).catch(()=>{});
+                        return ret;
+                    };
+                }
+            }
+        }, 150);
+    })();
+    </script>
+
+    <!-- Lógica del botón Salir:
+         - Si el usuario está autenticado con cuenta real -> cierra sesión y pasa a invitado
+         - Si ya es invitado -> redirige al login -->
+    <script>
+    async function botonSalir() {
+        try {
+            const data = await fetch('/api/auth/me').then(r => r.json()).catch(() => ({}));
+            const sesionReal = data.autenticado === true && data.invitado === false;
+            if (!sesionReal) {              // invitado, o sin sesión: ir al login
+                window.location.href = '/login';
+                return;
+            }
+            if (typeof window.cerrarSesion === 'function') await window.cerrarSesion();
+            else window.location.reload();
+        } catch (e) {
+            window.location.href = '/login';
+        }
+    }
+    </script>
+    <script>
+    function switchInfoPanelTab(btn) {
+        document.querySelectorAll('.info-panel-tab').forEach(b => {
+            b.style.borderBottom = '2px solid transparent';
+            b.style.color = '#95a5a6';
+            b.style.fontWeight = 'normal';
+        });
+        btn.style.borderBottom = '2px solid #3498db';
+        btn.style.color = '#2c3e50';
+        btn.style.fontWeight = '600';
+        ['contacto','documentacion','creditos'].forEach(t => {
+            document.getElementById('info-panel-' + t).style.display = 'none';
+        });
+        document.getElementById('info-panel-' + btn.dataset.tab).style.display = 'block';
+    }
+
+    /* Integración de la pestaña "info" en selectLeftTab.
+       Se parchea tras DOMContentLoaded para no pisar la definición original. */
+    document.addEventListener('DOMContentLoaded', function() {
+        const origSelectLeftTab = window.selectLeftTab;
+        window.selectLeftTab = function(tab) {
+            if (tab === 'info') {
+                // Abrir el panel si está colapsado
+                const panel = document.getElementById('left-panel');
+                if (panel && panel.classList.contains('collapsed')) {
+                    if (typeof toggleLeftPanel === 'function') toggleLeftPanel();
+                }
+                // Ocultar todas las secciones conocidas
+                ['layers-section','momento-section','info-section'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.style.display = 'none';
+                });
+                document.getElementById('info-section').style.display = 'block';
+                // Actualizar título del panel
+                const titulo = document.getElementById('left-panel-title');
+                if (titulo) titulo.textContent = 'ℹ️ Información';
+                // Marcar pestaña activa en la barra lateral
+                document.querySelectorAll('.side-bar-item').forEach(b => b.classList.remove('active'));
+                const tabBtn = document.getElementById('tab-info');
+                if (tabBtn) tabBtn.classList.add('active');
+            } else {
+                if (typeof origSelectLeftTab === 'function') origSelectLeftTab(tab);
+                // Si se cambia de pestaña, ocultar info-section y restaurar título
+                const infoSec = document.getElementById('info-section');
+                if (infoSec) infoSec.style.display = 'none';
+                const titulo = document.getElementById('left-panel-title');
+                if (titulo) titulo.textContent = '📚 Datos';
+            }
+        };
+    });
+    </script>
+
+    <script src="{{ url_for('static', filename='js/ui/poi-manager.js') }}"></script>
+    <!-- v2: campos de origen/destino escribibles, nombres de calle, ruta más visible -->
+    <script src="{{ url_for('static', filename='js/ui/v2-enhancements.js') }}"></script>
+
+</body>
+</html>

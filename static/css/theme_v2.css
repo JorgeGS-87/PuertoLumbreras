@@ -1,0 +1,244 @@
+/* ============================================================================
+   theme_v2.css — Tema de la versión 2 (index_v2.html)
+   Se carga DESPUÉS de las hojas de la v1 y solo las sobrescribe: index.html
+   (v1) no lo carga y queda exactamente igual.
+
+   Paleta: un único color principal (azul) para acciones, gris pizarra para la
+   estructura, y colores con significado solo donde lo tienen:
+     rojo    → emergencia, errores, tramos bloqueados
+     naranja → obstáculos
+     verde azulado → eventos (antes morado)
+   ========================================================================== */
+:root {
+    --v2-primary:       #2563eb;
+    --v2-primary-hover: #1d4ed8;
+    --v2-primary-soft:  #eff6ff;
+    --v2-primary-ring:  rgba(37, 99, 235, 0.22);
+
+    --v2-ink:     #0f172a;
+    --v2-ink-2:   #334155;
+    --v2-muted:   #64748b;
+    --v2-faint:   #94a3b8;
+    --v2-line:    #e2e8f0;
+    --v2-bg:      #f8fafc;
+    --v2-surface: #ffffff;
+
+    --v2-chrome:      #0f172a;   /* cabecera y barra lateral */
+    --v2-chrome-2:    #1e293b;
+    --v2-chrome-text: #e2e8f0;
+
+    --v2-danger:  #dc2626;
+    --v2-warning: #ea580c;
+    --v2-success: #059669;
+    --v2-event:   #0d9488;
+
+    --v2-radius:    10px;
+    --v2-radius-sm: 7px;
+    --v2-shadow:    0 1px 2px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.08);
+    --v2-font: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+}
+
+body { font-family: var(--v2-font); color: var(--v2-ink); }
+.leaflet-container { background: #eef1f5 !important; }
+
+/* ── Cabecera ───────────────────────────────────────────────────────────── */
+.header {
+    background: var(--v2-chrome);
+    padding: 10px 20px;
+    box-shadow: none;
+    border-bottom: 1px solid var(--v2-chrome-2);
+}
+.header-title { font-size: 16px; font-weight: 600; letter-spacing: 0.01em; }
+.status-badge {
+    background: transparent;
+    border: 1px solid rgba(226, 232, 240, 0.25);
+    color: var(--v2-chrome-text);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 10px;
+    letter-spacing: 0.04em;
+}
+#ws-badge, .ws-badge { background: transparent; }
+.status-dot { animation: none; }
+.user-badge { border-radius: 8px; }
+
+/* ── Barra lateral de iconos ────────────────────────────────────────────── */
+.column { background: var(--v2-chrome); box-shadow: none; border-right: 1px solid var(--v2-chrome-2); }
+.side-bar-item { border-radius: 8px; color: #94a3b8; }
+.side-bar-item:hover { background: var(--v2-chrome-2); color: #fff; transform: none; }
+.side-bar-item.active { background: var(--v2-chrome-2); color: #fff; box-shadow: inset 3px 0 0 var(--v2-primary); }
+.side-bar-item::after { border-radius: 6px; font-size: 12px; }
+
+/* ── Panel lateral de datos ─────────────────────────────────────────────── */
+.panel-header { background: var(--v2-surface); color: var(--v2-ink); border-bottom: 1px solid var(--v2-line); }
+.panel-header .collapse-btn { color: var(--v2-muted); }
+
+/* ── Botones genéricos ──────────────────────────────────────────────────── */
+.upload-btn {
+    background: var(--v2-primary);
+    border-radius: var(--v2-radius-sm);
+    box-shadow: none;
+    font-weight: 600;
+}
+.upload-btn:hover { background: var(--v2-primary-hover); transform: none; }
+.botonera .upload-btn:hover { transform: none; box-shadow: none; }
+.upload-btn.success { background: var(--v2-success); }
+.upload-btn.danger  { background: var(--v2-danger); }
+/* Botones con color incrustado en el HTML (importar / exportar / configurar) */
+.upload-btn[style*="#555"],
+.upload-btn[style*="#2c5f2d"],
+#btn-config-campos {
+    background: var(--v2-surface) !important;
+    color: var(--v2-ink-2) !important;
+    border: 1px solid var(--v2-line) !important;
+}
+.upload-btn[style*="#555"]:hover,
+.upload-btn[style*="#2c5f2d"]:hover,
+#btn-config-campos:hover { background: var(--v2-bg) !important; border-color: var(--v2-faint) !important; }
+
+/* ── Buscador y botón «Cómo llegar» ─────────────────────────────────────── */
+.msw-bar { border-radius: var(--v2-radius); border-color: var(--v2-line); box-shadow: var(--v2-shadow); }
+.msw-input { color: var(--v2-ink); }
+.msw-input::placeholder { color: var(--v2-faint); }
+.msw-search-btn { border-left-color: var(--v2-line); color: var(--v2-muted); }
+.msw-como-llegar-btn { background: var(--v2-primary); border-left: none; font-weight: 600; }
+.msw-como-llegar-btn:hover { background: var(--v2-primary-hover); }
+.msw-resultado-count { color: var(--v2-primary) !important; }
+button[onclick^="window._abrirComoLlegarDesdePortal"] {
+    background: var(--v2-primary) !important;
+    border-radius: var(--v2-radius-sm) !important;
+}
+
+/* ── Panel «Cómo llegar» ────────────────────────────────────────────────── */
+.msw-panel { border-radius: var(--v2-radius); border-color: var(--v2-line); box-shadow: var(--v2-shadow); }
+.msw-panel-header { border-bottom-color: var(--v2-line); }
+.msw-panel-titulo { color: var(--v2-ink); font-weight: 600; }
+.msw-panel-header button { border-radius: 6px; }
+
+.msw-vehiculos { border-bottom-color: var(--v2-line); }
+.msw-vehiculo {
+    background: var(--v2-surface);
+    border: 1px solid var(--v2-line);
+    color: var(--v2-muted);
+    border-radius: var(--v2-radius-sm);
+}
+.msw-vehiculo:hover { background: var(--v2-bg); }
+.msw-vehiculo.active {
+    background: var(--v2-primary-soft);
+    border-color: var(--v2-primary);
+    color: var(--v2-primary-hover);
+}
+
+.msw-puntos { border-bottom-color: var(--v2-line); padding: 8px 44px 8px 14px; }
+.msw-punto-dot.origen  { color: var(--v2-primary); }
+.msw-punto-dot.destino { color: var(--v2-danger); }
+.msw-divider { background: var(--v2-line); }
+
+/* Campos de origen / destino escribibles (los crea v2-enhancements.js) */
+.v2-punto-wrap { position: relative; flex: 1; display: flex; align-items: center; min-width: 0; }
+.v2-punto-input {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 0 34px 0 10px;
+    border: 1px solid var(--v2-line);
+    border-radius: var(--v2-radius-sm);
+    background: var(--v2-bg);
+    font: inherit;
+    font-size: 13px;
+    color: var(--v2-ink);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+.v2-punto-input::placeholder { color: var(--v2-faint); }
+.v2-punto-input:focus {
+    background: var(--v2-surface);
+    border-color: var(--v2-primary);
+    box-shadow: 0 0 0 3px var(--v2-primary-ring);
+}
+.v2-punto-pick {
+    position: absolute;
+    right: 4px;
+    width: 26px;
+    height: 26px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    color: var(--v2-muted);
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.v2-punto-pick:hover { background: var(--v2-line); color: var(--v2-ink); }
+.v2-sugerencias {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 2000;
+    background: var(--v2-surface);
+    border: 1px solid var(--v2-line);
+    border-radius: var(--v2-radius-sm);
+    box-shadow: var(--v2-shadow);
+    max-height: 240px;
+    overflow-y: auto;
+    display: none;
+}
+.v2-sugerencias.abierto { display: block; }
+.v2-sugerencia {
+    padding: 8px 10px;
+    font-size: 13px;
+    color: var(--v2-ink);
+    cursor: pointer;
+    border-bottom: 1px solid var(--v2-bg);
+}
+.v2-sugerencia:last-child { border-bottom: none; }
+.v2-sugerencia:hover, .v2-sugerencia.activa { background: var(--v2-primary-soft); }
+.v2-sugerencia small { display: block; color: var(--v2-muted); font-size: 11px; margin-top: 1px; }
+.v2-sugerencia-vacia { padding: 10px; font-size: 12px; color: var(--v2-muted); }
+
+/* Botón «Calcular ruta»: color sólido principal, sin degradado */
+#msw-btn-calcular {
+    background: var(--v2-primary) !important;
+    box-shadow: none !important;
+    border-radius: var(--v2-radius-sm) !important;
+    font-weight: 600 !important;
+    font-size: 14px !important;
+    transition: background 0.15s !important;
+}
+#msw-btn-calcular:hover { background: var(--v2-primary-hover) !important; opacity: 1 !important; }
+#msw-btn-calcular:disabled { background: var(--v2-faint) !important; cursor: not-allowed !important; }
+#msw-progreso-fill { background: var(--v2-primary) !important; }
+
+#msw-resultados-ruta { border-color: var(--v2-line) !important; border-radius: var(--v2-radius-sm) !important; }
+#msw-tiempo-minutos { color: var(--v2-ink) !important; }
+
+.msw-opcion-btn { background: var(--v2-surface); border-color: var(--v2-line); color: var(--v2-ink-2); border-radius: var(--v2-radius-sm); }
+.msw-opcion-btn:hover { background: var(--v2-bg); border-color: var(--v2-faint); }
+.msw-opcion-btn.obs-activo { background: var(--v2-warning) !important; border-color: var(--v2-warning) !important; }
+.msw-opcion-btn.ev-activo  { background: var(--v2-event) !important;   border-color: var(--v2-event) !important; }
+.salir-dropdown-item:hover { background: var(--v2-primary-soft); color: var(--v2-primary-hover); }
+
+/* ── Eventos: verde azulado en lugar de morado ──────────────────────────── */
+#btn-crear-evento, #btn-crear-evento.evento-activo { background: var(--v2-event) !important; }
+.ev-header, .ev-flotante-header { background: var(--v2-event) !important; }
+.ev-btn-ok { background: var(--v2-event) !important; }
+.ev-field input:focus { border-color: var(--v2-event) !important; }
+.ev-slider-wrap input[type=range] { accent-color: var(--v2-event) !important; }
+.ev-slider-label { color: var(--v2-event) !important; }
+
+/* ── Modales ─────────────────────────────────────────────────────────────── */
+.modal-header { background: var(--v2-chrome) !important; }
+.crm-btn-primary { background: var(--v2-primary) !important; }
+.crm-btn-primary:hover { background: var(--v2-primary-hover) !important; }
+#contexto-momento.noche { background: var(--v2-chrome-2) !important; border-left-color: var(--v2-ink-2) !important; }
+
+/* ── Controles del mapa ─────────────────────────────────────────────────── */
+.leaflet-bar { border: 1px solid var(--v2-line) !important; border-radius: var(--v2-radius-sm) !important; box-shadow: var(--v2-shadow) !important; }
+.leaflet-bar a { color: var(--v2-ink-2) !important; }
+
+/* Pantalla de carga con los colores del tema */
+#georuta-splash { background: var(--v2-chrome); }
+.splash-bar { background: var(--v2-primary); }

@@ -29,6 +29,14 @@ def index():
     return render_template('index.html')
 
 
+@paginas_bp.route('/v2')
+def index_v2():
+    """Versión 2 de la interfaz de escritorio (tema modernizado). La v1 sigue en /."""
+    if not session.get('autenticado'):
+        return redirect(url_for('auth_bp.login_page'))
+    return render_template('index_v2.html')
+
+
 @paginas_bp.route('/mobile')
 def mobile():
     return render_template('mobile.html')

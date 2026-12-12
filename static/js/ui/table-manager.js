@@ -1204,19 +1204,13 @@ function resetTableFilter() {
 // ═══════════════════════════════════════════════════════════════
 
 function _sincronizarViasConServidor() {
-    const geo = window.currentViasGeoJSON;
-    if (!geo) return;
-    fetch('/api/actualizar-vias', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(geo),
-    })
-    .then(r => r.json())
-    .then(data => {
-        if (data.error) showNotification('⚠️ No se pudo guardar: ' + data.error, 'warning');
-        else            showNotification('💾 vias_temp.geojson actualizado', 'success');
-    })
-    .catch(() => {});
+    // No existe endpoint de guardado: las ediciones de la tabla de vías viven solo
+    // en este navegador y no cambian el grafo de rutas del servidor. La edición de
+    // datos se moverá al editor de la carpeta DB (pendiente).
+    if (!window._avisoEdicionLocalMostrado) {
+        window._avisoEdicionLocalMostrado = true;
+        showNotification('ℹ️ Cambios aplicados solo en esta vista: no se guardan en el servidor ni afectan al cálculo de rutas', 'info');
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════

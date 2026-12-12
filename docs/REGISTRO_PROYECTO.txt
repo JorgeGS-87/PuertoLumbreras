@@ -357,3 +357,94 @@ SESIÓN 3 (continuación) - 04/12/2026 - Tráfico real, carpeta DB y forma de tr
          Claude Code en VS Code para los cambios mecánicos, terminando siempre en
          un commit [V2]. Desde el chat se ve la carpeta del proyecto (solo nombres,
          tamaños y fechas), no el contenido de los ficheros.
+
+--- 04/12/2026 (tarde) - Diagnóstico de los 13 puntos de hueco ----------------
+[VERIFICADO] Push de los commits 15 [V2] (tráfico real y cierre de sesión) y
+         16 [V2] (registro, README, sincronización DB, dependencias, scripts).
+[ERROR-COD] .gitignore tenía la línea "georuta.db" en UTF-16 (añadida con echo >>
+         desde PowerShell), así que esa regla no funcionaba. Quedó limpio al
+         reescribirse en el commit 16. georuta.db nunca se subió.
+[VERIFICADO] Diagnóstico de los 13 puntos (huecos_diagnostico.geojson):
+         - 4 puntos (parejas 12 y 19) están sobre la red principal: no son huecos.
+         - 9 puntos (pareja 18) caen a lo largo de UN solo camino (track) de 214 m
+           que existe en OSM y falta en la capa actual. Sus dos extremos tocan la
+           red principal (distancia 0 m).
+         - Las rutas alternativas de las parejas 12, 18 y 19 usan exactamente ese
+           mismo tramo (distancia de Hausdorff 0 m entre las tres).
+[NOTA]   Hipótesis: añadir ese tramo a la capa actual resuelve las tres
+         discrepancias. Pendiente de confirmar con ortofoto y repitiendo
+         comparar_rutas.py y conectividad.py tras editar.
+[ENTREGADO] tramos_propuestos.geojson (1 tramo, track, 214 m, fuente OSM/ODbL).
+[HECHO]  04/12/2026: capa corregida Vías_PuertoLumbreras.zip (2090 entidades, antes
+         2089): añadido el camino (highway=track, 214 m, geometría de OSM/ODbL).
+         Sus extremos usan las coordenadas exactas de dos vértices que ya
+         existían en la capa, así que no se ha modificado ninguna otra vía.
+         Retirados .sbn/.sbx (índice espacial de ArcGIS, quedaba desfasado).
+[ERROR-MIO] Primer intento: el tramo quedó suelto (51 componentes) porque la
+         conversión de coordenadas EPSG:4258 -> 25830 -> 4258 desplazó los
+         extremos una fracción de milímetro y el motor solo une nodos idénticos.
+         Corregido pegando los extremos a los vértices originales.
+[VERIFICADO] Con la lógica de crear_grafo (sin restricción de giros), las tres
+         rutas que no coincidían pasan a medir lo mismo que con OSM:
+         pareja 12: 16,428 -> 14,238 km; 18: 8,326 -> 4,736 km; 19: 9,715 ->
+         8,538 km. Referencia sin cambios (0,637 km). Componentes: 50 -> 50.
+[NOTA]   La capa actual comparte coordenadas con OSM (los extremos coinciden al
+         decimal), así que deriva de OSM y este camino se perdió al prepararla.
+[PENDIENTE] Comprobar el camino en ortofoto (desde el entorno de Claude el
+         servidor del IGN está bloqueado), sustituir el zip en static/data,
+         repetir comparar_rutas.py y conectividad.py en local y hacer commit [V2].
+[PENDIENTE] Los 50 componentes siguen ahí: este tramo era un atajo, no unía
+         trozos aislados. Revisar las 49 piezas sueltas es otra tarea.
+
+================================================================================
+SESIÓN 4 - 12/12/2026 - Pendientes y versión 2 de la interfaz
+================================================================================
+[HECHO]  Capa de vías corregida instalada en static/data (2090 entidades). Copia
+         del original en backups/Vías_PuertoLumbreras_2026-12-04_antes.zip.
+         [VERIFICADO en una copia del servidor: carga 2090 vías / 39492 nodos y
+         la ruta de referencia sigue en 0,64 km · 1,06 min]
+[HECHO]  table-manager.js: la tabla de vías llamaba a /api/actualizar-vias (no
+         existe, 404 en cada edición). Ahora avisa una vez de que los cambios son
+         solo de la vista y no afectan al cálculo de rutas.
+[NOTA]   La extracción ZIP ya contaba bytes reales (utils_zip.py): no era pendiente.
+[HECHO]  Versión 2 de la interfaz, sin tocar la v1:
+         - templates/index_v2.html = index.html + theme_v2.css + v2-enhancements.js
+           (4 líneas de diferencia). Ruta nueva /v2 en paginas_bp.py.
+         - Un único color principal (azul #2563eb); cabecera y barra lateral en
+           gris pizarra; fuera el morado de «Cómo llegar», modales y botones. Los
+           eventos pasan de morado a verde azulado (no chocan con obstáculos).
+         - Origen y destino escribibles con sugerencias (portales, POIs y
+           coordenadas "lat, lon"); botón 📍 para elegir en el mapa.
+         - Los campos muestran la calle (geocodificación inversa con
+           /api/portal-por-coordenadas) en lugar de coordenadas.
+         - Resultado: "por <calle principal>" y tipo de vía en español; línea de
+           ruta más visible; historial guarda nombres de calle.
+         [VERIFICADO en una copia en la nube con Playwright: sugerencias, cálculo,
+         limpiar, coordenadas escritas y clic en el mapa]
+[DECISION] Trabajar en local: Claude puede leer y escribir en la carpeta del
+         proyecto y usar el navegador integrado, pero no ejecutar comandos en el
+         PC; el servidor lo arranca el autor.
+[VERIFICADO] 12/12/2026 en el servidor local (navegador integrado, invitado):
+         /v2 carga 2090 vías y 35 POIs; origen "san francisco 50" y destino
+         "cruz 10" escritos -> 1 min 16 s, 0,65 km, por Calle San Francisco.
+         Sin errores en consola. La v1 (/) sigue sin tema v2 y sin errores.
+[PENDIENTE] Commit [V2] y push (autor).
+
+[VERIFICADO] 12/12/2026 en local, tras instalar la capa corregida:
+         - Conectividad (conectividad.py): capa actual 50 componentes (mayor
+           38119 de 39492 nodos, 20 de menos de 10 nodos); la de referencia,
+           18 (mayor 109271 de 110398 nodos, 3 de menos de 10 nodos).
+         - Comparación con DB\originales\vias.geojson (comparar_rutas.py):
+           20 parejas comparables, diferencia de tiempo mediana 0,1 % y máxima
+           0,4 %, cobertura 100 %. La pareja aleatoria 17 no tiene camino en la
+           capa actual por esa desconexión.
+         - Tests: 35 pasados, 0 fallidos (14 avisos de deprecación de
+           librerías).
+         - Log del servidor: "Vías cargadas desde 'Vías_PuertoLumbreras.zip':
+           2090 | Grafo: 39492 nodos".
+[PENDIENTE] Reducir las componentes desconectadas de la capa actual (después
+         de la reunión con el tutor).
+[NOTA]   Los tests usan .venv (tiene pytest); el servidor arranca con venv.
+[HECHO]  12/12/2026: commit 17 [V2] (capa corregida, interfaz /v2, aviso en tabla de vías). Resuelve el [PENDIENTE] "Commit [V2] y push"; el push lo hace el autor.
+[HECHO]  backups/ añadido a .gitignore.
+[NOTA]   23:26 sincronizar_db recibió 502 de overpass-api.de (fallo externo); se conservó la copia anterior y se reintenta pasada una hora.
