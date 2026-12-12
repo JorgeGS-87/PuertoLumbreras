@@ -456,6 +456,8 @@ document.addEventListener('DOMContentLoaded', function () {
             window._activeMapClickHandler(e);
             return;
         }
+        // v2.1 (/v2): la tarjeta, el menú y los POI los gestiona v2-map-clicks.js
+        if (window._v2ClicsGM) return;
         // En móvil, no crear chincheta si se está moviendo un obstáculo
         if (window.isMobile && window._mobileMovingObstacle) return;
         if (modoActual === 'ruta' || (typeof modoObstaculo !== 'undefined' && modoObstaculo)) return;

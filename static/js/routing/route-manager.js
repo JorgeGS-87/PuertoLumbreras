@@ -937,6 +937,9 @@ map.on('click', function (e) {
 
     if (modoActual !== 'ruta' && !window._esperandoOrigen && !window._esperandoDestino) return;
 
+    // v2.1 (/v2): sin relleno secuencial; un clic solo fija un punto si se está esperando uno
+    if (window._v2ClicsGM && !window._esperandoOrigen && !window._esperandoDestino) return;
+
     if (window._esperandoOrigen) {
         window._esperandoOrigen = false;
         if (marcadorOrigen) map.removeLayer(marcadorOrigen);

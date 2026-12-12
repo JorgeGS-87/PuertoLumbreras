@@ -448,3 +448,44 @@ SESIÓN 4 - 12/12/2026 - Pendientes y versión 2 de la interfaz
 [HECHO]  12/12/2026: commit 17 [V2] (capa corregida, interfaz /v2, aviso en tabla de vías). Resuelve el [PENDIENTE] "Commit [V2] y push"; el push lo hace el autor.
 [HECHO]  backups/ añadido a .gitignore.
 [NOTA]   23:26 sincronizar_db recibió 502 de overpass-api.de (fallo externo); se conservó la copia anterior y se reintenta pasada una hora.
+
+================================================================================
+VERSIONES DE LA INTERFAZ
+================================================================================
+v1    (/)   Interfaz original. Se mantiene sin cambios para comparar.
+v2.0  (/v2) 12/12/2026 - commit 17. Tema modernizado (azul único, sin morado),
+            origen y destino escribibles con sugerencias, nombres de calle en
+            lugar de coordenadas, resultado "por <calle>".
+v2.1  (/v2) 13/12/2026 - commit 18. Clics al estilo Google Maps: tarjeta "¿Qué hay
+            aquí?" con Desde/Hasta aquí, menú de clic derecho, marcadores
+            arrastrables con recálculo, fin del relleno secuencial por clics,
+            tarjeta en POIs.
+[VERIFICADO] 13/12/2026 con Playwright (Chromium) contra una instancia de prueba
+            del servidor (puerto 5055, mismo código), 23/23 comprobaciones OK:
+            1. /v2: clic -> tarjeta con chincheta ("Calle Augusto Vels"); otro
+               clic la cierra y quita la chincheta; "Hasta aquí" -> panel
+               abierto y destino "Calle Casa Del Cura" (nombre, no coordenadas);
+               clic en las coordenadas -> copiadas al portapapeles.
+            2. Panel abierto: un clic en el mapa no fija puntos (abre la
+               tarjeta); foco en Origen vacío + clic -> origen fijado
+               ("Calle Orfeon F Caball, 12").
+            3. Clic derecho -> menú (3 opciones + coordenadas a 5 decimales);
+               se cierra con Escape, al mover el mapa y con un clic fuera.
+               Desde aquí + Hasta aquí -> Calcular ruta: 2,08 km. Arrastrar el
+               destino 68 m -> recálculo automático: 1,85 km por Calle Los
+               Limoneros.
+            4. Modo evento: el clic derecho cierra el polígono (se abre el
+               modal) y no sale el menú. Modo obstáculo: tampoco sale.
+            5. / (v1): sin _v2ClicsGM ni v2-map-clicks.js; tarjeta con el botón
+               "Cómo llegar" de siempre; clics consecutivos fijan origen y
+               luego destino, como antes.
+            6. Sin errores de consola en /v2 ni en /. Tests: 35 pasados,
+               0 fallidos (.venv).
+            Además (punto F): clic en un POI -> tarjeta "PURÍSIMA CONCEPCIÓN ·
+            Centros Escolares"; "Desde aquí" pone su nombre en el campo; admin
+            con la tabla abierta -> se mantiene el popup de edición.
+[NOTA]   Ficheros compartidos con la v1: route-manager.js y map-widgets.js solo
+         tienen una salida temprana protegida por window._v2ClicsGM.
+[NOTA]   Sintaxis de los .js comprobada con Deno (Node no está instalado).
+Desde ahora, cada versión nueva añade su línea a este bloque, sin borrar las
+anteriores.
