@@ -3,6 +3,7 @@ paginas_bp.py
 Blueprint de páginas HTML principales (escritorio y móvil) y service worker.
 Extraído de app.py como parte de la reorganización en blueprints (paso 9/9).
 """
+from datetime import datetime
 from functools import wraps
 
 from flask import (Blueprint, current_app, redirect, render_template, request,
@@ -122,9 +123,60 @@ def _contexto_v3():
 @paginas_bp.route('/v3')
 @pagina_v3_con_invitado
 def escritorio_v3():
-    """Escritorio v3. /v3?capa=…&sel=… abre el mapa con esa capa y selección."""
+    """Escritorio v3. /v3?capa=…&sel=… abre el mapa con esa capa y selección.
+    Enlace de ruta compartida: /v3?o=lat,lon&d=lat,lon&v=coche|camion|pie&e=1&eo=vgs
+    &t=salir|llegar&h=AAAA-MM-DDTHH:MM (hora local de Europe/Madrid, sin zona)."""
     params = {k: request.args.get(k, '')[:200] for k in ('capa', 'sel') if request.args.get(k)}
+    ruta, invalidos = _ruta_compartida(request.args)
+    if ruta:
+        params['ruta'] = ruta
+    if invalidos:
+        params['ruta_invalidos'] = invalidos
     return render_template('v3/escritorio.html', v3_params=params, **_contexto_v3())
+
+
+def _ruta_compartida(args):
+    """Valida los parámetros de un enlace de ruta. Devuelve (ruta, nombres_invalidos);
+    los parámetros no válidos se ignoran (la página avisa)."""
+    ruta, invalidos = {}, []
+
+    def punto(texto):
+        try:
+            lat, lon = (float(x) for x in texto.split(','))
+        except (ValueError, AttributeError):
+            return None
+        if -90 <= lat <= 90 and -180 <= lon <= 180:
+            return [round(lat, 6), round(lon, 6)]
+        return None
+
+    for clave in ('o', 'd'):
+        if clave in args:
+            p = punto(args.get(clave, '')[:60])
+            if p:
+                ruta[clave] = p
+            else:
+                invalidos.append(clave)
+    validadores = {
+        'v':  lambda x: x in ('coche', 'camion', 'pie'),
+        'e':  lambda x: x in ('0', '1'),
+        'eo': lambda x: len(x) <= 3 and set(x) <= set('vgs'),
+        't':  lambda x: x in ('ahora', 'salir', 'llegar'),
+    }
+    for clave, ok in validadores.items():
+        if clave in args:
+            valor = args.get(clave, '')[:10]
+            if ok(valor):
+                ruta[clave] = valor
+            else:
+                invalidos.append(clave)
+    if 'h' in args:
+        texto = args.get('h', '')[:16]
+        try:
+            datetime.strptime(texto, '%Y-%m-%dT%H:%M')
+            ruta['h'] = texto
+        except ValueError:
+            invalidos.append('h')
+    return ruta, invalidos
 
 
 @paginas_bp.route('/acceso')

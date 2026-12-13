@@ -582,3 +582,102 @@ V3 - DATOS: CENTROS DE SALUD, CODIFICACIÓN DE POI, GITIGNORE (13/12/2026)
          centros sanitarios de CartoCiudad (registros SEIG) porque murciasalud.es
          bloquea el acceso automático (control anti-bots). Pendiente de
          contrastar a mano con MurciaSalud.
+
+========================================================================
+V3 - FASE 2: CÓMO LLEGAR (13/12/2026)
+========================================================================
+[HECHO]  Antes de cambiar nada: referencia de 32 respuestas de
+         /api/calcular-ruta en formato antiguo (3 pares × 10 variantes: coche,
+         camión, emergencia y sus opciones, obstáculos, coef. temporal, factor
+         de eventos, pesos, modo de tiempo; más 2 errores), generada con
+         tests/generar_referencia_rutas.py en tests/data/rutas_referencia.json
+         (determinista). tests/test_rutas_referencia.py exige respuestas
+         idénticas. Salida de scripts/comparar_rutas.py guardada antes y
+         después: idéntica (texto y los 22 GeoJSON de comparación).
+[HECHO]  rutas_bp.py: formato nuevo de petición (si trae "vehiculo"):
+         vehiculo coche|camion|pie y emergencia por separado; el antiguo
+         vehiculo 'emergencia' equivale a coche + emergencia. El formato
+         antiguo (tipo_vehiculo) responde exactamente igual que antes.
+         Opcionales: salida 'AAAA-MM-DDTHH:MM' (hora local Europe/Madrid, sin
+         zona; por defecto, ahora en Madrid), eventos (polígonos [lat,lon] con
+         nivel u obstrucción e inicio/fin; máx. 200 eventos y 500 vértices),
+         alternativas (0-2) y detalles. Con alternativas o detalles la
+         respuesta añade "rutas": ruta, segmentos_bloqueados, via_principal,
+         mas_rapida, incidencias (obstáculos y eventos atravesados con su
+         tiempo extra, evitados respecto a la ruta sin incidencias, y
+         penalización: obstáculos, eventos, calendario, anchura y total) e
+         indicaciones paso a paso.
+[HECHO]  Alternativas: se penalizan ×1,8 las aristas ya usadas y se recalcula
+         con el mismo bucle de restricciones de giro; se descartan si
+         comparten >70 % de la longitud, tardan >1,4× la más rápida o miden
+         >1,5× la distancia. Máximo 2.
+[HECHO]  A pie (routing_core.crear_grafo_peatonal): grafo aparte, ambos
+         sentidos, 5 km/h (escaleras 2,5 km/h), sin motorway/motorway_link ni
+         construction; la trunk (Ctra. de Murcia a Granada) se permite con
+         coste ×1,5. Sin tráfico, Momento ni calendario; obstáculos y eventos
+         se aplican igual. Se construye la primera vez y se reutiliza.
+[HECHO]  Camión: la penalización por anchura se separa en los detalles
+         (anchura_s); el tiempo total no cambia.
+[HECHO]  Indicaciones: tramos consecutivos con el mismo nombre (también los
+         sin nombre) en un solo paso ("Continúa por camino 250 m"); tramos
+         <20 m se funden; las vías sin nombre se nombran por tipo (calle sin
+         nombre, camino, senda, acera, vía sin nombre…).
+[HECHO]  /v3: panel Cómo llegar (static/v3/js/v3-ruta.js) con Turismo, Camión
+         y A pie; interruptor Emergencia (oculto a pie; acento rojo) con
+         Opciones (velocidad, giros, sentido); origen y destino con
+         autocompletado, clic en el mapa (campo con foco o el primero vacío),
+         marcadores arrastrables, nombre de la dirección más cercana e
+         intercambio; Salir ahora / Salir a las / Llegar a las con hora y
+         fecha (Llegar: salida = L − T, iterando, como mucho 3 peticiones);
+         recálculo automático (espera 300 ms, cancela la petición anterior y
+         no repite una petición idéntica); hasta 3 rutas con chips (Más
+         rápida, obstáculos, eventos), alternativas en gris seleccionables
+         en el mapa; Detalles (incidencias, penalización total e
+         indicaciones). «Cómo llegar» tras buscar un lugar lo usa de destino.
+[HECHO]  Compartir: enlace /v3?o=lat,lon&d=lat,lon&v=…&e=1&eo=vgs&t=salir|
+         llegar&h=AAAA-MM-DDTHH:MM (5 decimales; h en hora local de Madrid,
+         sin zona; eo = opciones de emergencia respetadas). Los obstáculos
+         privados no van en el enlace. paginas_bp valida los parámetros; los
+         no válidos se ignoran y la página avisa. QR generado en el cliente con
+         qrcode-generator 1.4.4 (MIT) en static/js/vendor/ (sin CDN). También
+         desde el menú ☰ › Compartir ruta.
+[HECHO]  route-manager.js (compartido): construirPayloadRuta(opciones) extraída
+         de calcularRuta() (v1/v2 envían exactamente lo mismo que antes) y
+         guarda window._v3 en su clic del mapa. /, /v2.0 y /v2.1 sin cambios.
+[HECHO]  Centros de salud en /v3: mismo rojo #dc2626 con cruz blanca (icono
+         propio) para distinguirlos de Centros Escolares por la forma. Solo
+         v3; symbology.js no cambia.
+[NOTA]   Limitación conocida de v1, corregida en v3: v1 manda
+         factor_eventos_global = el mayor factor de cualquier evento activo en
+         cualquier vía, y el servidor multiplica por él el tiempo de toda la
+         ruta aunque no pase por el evento. La v3 no lo envía: manda los
+         polígonos y se penalizan solo los tramos que caen dentro. La v1 se
+         deja tal cual como referencia.
+[NOTA]   Ya antes el servidor aceptaba tipo_vehiculo y emergencia por
+         separado; donde se perdía coche/camión era en el historial (guarda
+         vehiculo 'emergencia'). Se revisa con el Historial (fase 4).
+[NOTA]   En camión el tiempo incluye la penalización por anchura de v1 (en un
+         trayecto de 8 km puede sumar más de 20 min); ahora se ve en Detalles.
+[NOTA]   Con el tráfico real activo, la primera ruta larga puede tardar en
+         torno a un minuto mientras se descargan los datos del proveedor (igual
+         que en v1); las pruebas se hicieron con TRAFICO_PROVEEDOR vacío.
+[VERIFICADO] 13/12/2026: tests 123 pasados (.venv; nuevos:
+         test_rutas_referencia.py 32, test_rutas_v3.py, enlace de ruta en
+         test_v3_paginas.py). Playwright (instancia 5055, sin tráfico real):
+         buscar + Cómo llegar + clic en el mapa, detalles, 3 rutas con
+         alternativas seleccionables, camión (anchura en detalles),
+         emergencia y opciones, a pie (sin Emergencia), Llegar a las (2
+         peticiones, "Sal a las"), Salir a las, sin petición repetida,
+         invertir, compartir (copiar, QR, reabrir el enlace con el mismo
+         estado), aviso de parámetros no válidos, cerrar panel; /, /v2.0 y
+         /v2.1 cargan y la v1 calcula ruta con el mismo payload. 0 errores JS.
+[PENDIENTE] Optimizar la copia del grafo en cada cálculo (~310 ms por ruta).
+[PENDIENTE] La primera ruta a pie construye el grafo peatonal (~1,5-2 s).
+[PENDIENTE] "Enviar a un dispositivo" (websockets a otras sesiones del mismo
+         usuario): aplazado; la pestaña muestra "Próximamente".
+[PENDIENTE] Imprimir o exportar a PDF (menú ☰): sin fase asignada; avisa
+         "próximamente".
+[PENDIENTE] Obstáculos y eventos en /v3 (fase 3): v3-ruta.js ya envía los
+         obstáculos de route-manager.js y los eventos que devuelva
+         window.v3EventosRuta(), que la fase 3 debe definir.
+[PENDIENTE] Cuando la v3 esté completa, decidir si / apunta a la v3.

@@ -111,16 +111,33 @@ def aplicar_restricciones_camion(G):
     for u, v, data in list(G.edges(data=True)):
         hw    = data.get('highway', 'unclassified')
         lanes = int(data.get('lanes', 1) or 1)
+        # f_camion guarda el factor aplicado, para separar en los detalles la
+        # penalización por anchura (no interviene en el cálculo)
         if hw in TIPOS_PROHIBIDOS_CAMION:
             G[u][v]['weight'] *= 1e6
+            G[u][v]['f_camion'] = 1e6
             continue
         ancho = ANCHO_CARRIL_POR_TIPO.get(hw, 2.90) * lanes
         if ancho < ANCHO_MINIMO_CAMION:
             G[u][v]['weight'] *= 20.0
+            G[u][v]['f_camion'] = 20.0
         elif ancho < ANCHO_COMODO_CAMION:
             f = 1.0 + (ANCHO_COMODO_CAMION - ancho) / (ANCHO_COMODO_CAMION - ANCHO_MINIMO_CAMION) * 5.0
             G[u][v]['weight'] *= f
+            G[u][v]['f_camion'] = f
     return G
+
+
+def factor_obstruccion(obstruccion):
+    """Factor de tiempo de un tramo con obstrucción 0-1 (obstáculos y eventos)."""
+    return 1.0 / (1.0 - obstruccion * 0.99)
+
+
+def _nombre_via(valor):
+    """Nombre de la vía como texto ('' si falta o es NaN)."""
+    if valor is None or isinstance(valor, float):
+        return ''
+    return str(valor).strip()
 
 
 def _parsear_oneway(valor, junction=None):
@@ -175,6 +192,7 @@ def crear_grafo(gdf):
         highway  = str(row.get('highway', 'unclassified') or 'unclassified')
         junction = row.get('junction', None)
         oneway   = _parsear_oneway(row.get('oneway'), junction)
+        nombre   = _nombre_via(row.get('name'))       # solo para las indicaciones
 
         if oneway == 'both' and highway in ('motorway', 'motorway_link'):
             oneway = 'forward'
@@ -209,7 +227,8 @@ def crear_grafo(gdf):
                 attrs = dict(weight=peso, distancia_km=dist_km,
                              tiempo_minutos=tiempo_total, tiempo_base=tiempo_total,
                              peso_base=peso,
-                             maxspeed=maxspeed, lanes=lanes, highway=highway)
+                             maxspeed=maxspeed, lanes=lanes, highway=highway,
+                             nombre=nombre)
 
                 if oneway == 'forward':
                     G.add_edge(s, e, **attrs)
@@ -224,6 +243,45 @@ def crear_grafo(gdf):
          G.number_of_nodes(), G.number_of_edges(), sentido_unico)
     if G.number_of_nodes():
         _indice_nodos(G)   # índice espacial: se construye una sola vez, al crear el grafo
+    return G
+
+
+VELOCIDAD_PIE_KMH       = 5.0
+VELOCIDAD_ESCALERAS_KMH = 2.5
+TIPOS_EXCLUIDOS_PIE     = {'motorway', 'motorway_link', 'construction'}
+FACTOR_COSTE_PIE        = {'trunk': 1.5, 'trunk_link': 1.5}   # se permite, pero se evita si hay otra opción
+
+
+def crear_grafo_peatonal(gdf):
+    """Grafo para ir a pie: todas las vías en los dos sentidos (sin sentido único
+    ni restricciones de giro), a 5 km/h (2,5 km/h en escaleras). Incluye aceras,
+    sendas, caminos y escaleras; excluye autovías/autopistas y vías en obras.
+    El peso es el tiempo, con coste x1,5 en trunk; tiempo_minutos es el tiempo real.
+    """
+    G = nx.DiGraph()
+    for _, row in gdf.iterrows():
+        highway = str(row.get('highway', 'unclassified') or 'unclassified')
+        if highway in TIPOS_EXCLUIDOS_PIE:
+            continue
+        nombre = _nombre_via(row.get('name'))
+        vel    = VELOCIDAD_ESCALERAS_KMH if highway == 'steps' else VELOCIDAD_PIE_KMH
+        coste  = FACTOR_COSTE_PIE.get(highway, 1.0)
+        geom   = row.geometry
+        lines  = [geom] if geom.geom_type == 'LineString' else list(geom.geoms)
+        for line in lines:
+            coords = [(c[0], c[1]) for c in line.coords]
+            for s, e in zip(coords, coords[1:]):
+                dist_km = distanciaLatLon((s[1], s[0]), (e[1], e[0])) / 1000
+                tiempo  = dist_km / vel * 60
+                attrs = dict(weight=tiempo * coste, distancia_km=dist_km,
+                             tiempo_minutos=tiempo, tiempo_base=tiempo,
+                             peso_base=tiempo * coste, maxspeed=vel, lanes=1,
+                             highway=highway, nombre=nombre)
+                G.add_edge(s, e, **attrs)
+                G.add_edge(e, s, **dict(attrs))
+    log.info("Grafo peatonal: %d nodos, %d aristas", G.number_of_nodes(), G.number_of_edges())
+    if G.number_of_nodes():
+        _indice_nodos(G)
     return G
 
 

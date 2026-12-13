@@ -49,8 +49,75 @@
             <button type="button" class="v3-cerrar" data-accion="cerrar-panel" aria-label="Cerrar panel">✕</button>
         </div>
         <div class="v3-panel-cuerpo">
-            <section data-seccion="ruta" hidden>
-                <div class="v3-pendiente">Cómo llegar (modos Turismo, Camión y A pie, emergencia, alternativas, detalles y compartir) llega en la fase 2.</div>
+            <section data-seccion="ruta" class="v3-ruta" id="v3-ruta" hidden>
+                <div class="v3-ruta-cab">
+                    <div class="v3-ruta-fila">
+                        <div class="v3-modos" role="radiogroup" aria-label="Modo de desplazamiento">
+                            <button type="button" class="v3-modo" role="radio" data-modo="coche" aria-checked="true" aria-label="Turismo" title="Turismo">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l1.6-4.8A2 2 0 0 1 8.5 7h7a2 2 0 0 1 1.9 1.2L19 13"/><rect x="3" y="13" width="18" height="5" rx="1.5"/><circle cx="7.5" cy="18.5" r="1.5"/><circle cx="16.5" cy="18.5" r="1.5"/></svg>
+                            </button>
+                            <button type="button" class="v3-modo" role="radio" data-modo="camion" aria-checked="false" aria-label="Camión" title="Camión">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="12" height="10" rx="1"/><path d="M14 9h4l3 3v4h-7"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></svg>
+                            </button>
+                            <button type="button" class="v3-modo" role="radio" data-modo="pie" aria-checked="false" aria-label="A pie" title="A pie">
+                                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M8 12l2-4 4 1 2 3 3 1M10 8l-1 5 3 2"/></svg>
+                            </button>
+                        </div>
+                        <button type="button" class="v3-emerg" id="v3-emerg" aria-pressed="false" title="Vehículo de emergencia">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M5 21h14v-3H5zM12 3v2M4.2 6.2l1.4 1.4M19.8 6.2l-1.4 1.4"/></svg>
+                            Emergencia
+                        </button>
+                        <div style="flex: 1"></div>
+                        <button type="button" class="v3-icono-btn v3-hov" data-accion="compartir-ruta" aria-label="Compartir ruta" title="Compartir">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>
+                        </button>
+                        <button type="button" class="v3-cerrar" data-accion="cerrar-ruta" aria-label="Cerrar Cómo llegar">✕</button>
+                    </div>
+                    <div class="v3-ruta-puntos">
+                        <div class="v3-ruta-guia" aria-hidden="true">
+                            <span class="v3-ruta-guia-o"></span><i></i><i></i><i></i>
+                            <svg width="14" height="16" viewBox="0 0 24 24" fill="#dc2626"><path d="M12 22s-8-7-8-12a8 8 0 0 1 16 0c0 5-8 12-8 12z"/><circle cx="12" cy="10" r="3" fill="#fff"/></svg>
+                        </div>
+                        <div class="v3-ruta-campos">
+                            <div class="v3-ruta-campo">
+                                <label><span class="v3-oculto-accesible">Origen</span>
+                                    <input type="text" id="v3-origen" data-punto="origen" placeholder="Elige el punto de partida o haz clic en el mapa"
+                                           autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="v3-sugerencias-origen" aria-autocomplete="list">
+                                </label>
+                                <div class="v3-resultados v3-sugerencias" id="v3-sugerencias-origen" role="listbox" aria-label="Sugerencias de origen" hidden></div>
+                            </div>
+                            <div class="v3-ruta-campo">
+                                <label><span class="v3-oculto-accesible">Destino</span>
+                                    <input type="text" id="v3-destino" data-punto="destino" placeholder="Elige el destino"
+                                           autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="v3-sugerencias-destino" aria-autocomplete="list">
+                                </label>
+                                <div class="v3-resultados v3-sugerencias" id="v3-sugerencias-destino" role="listbox" aria-label="Sugerencias de destino" hidden></div>
+                            </div>
+                        </div>
+                        <button type="button" class="v3-icono-btn v3-hov" id="v3-invertir" aria-label="Invertir origen y destino" title="Invertir origen y destino">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M21 16l-4 4-4-4"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <div class="v3-ruta-hora">
+                    <label><span class="v3-oculto-accesible">Hora</span>
+                        <select id="v3-tiempo">
+                            <option value="ahora">Salir ahora</option>
+                            <option value="salir">Salir a las</option>
+                            <option value="llegar">Llegar a las</option>
+                        </select>
+                    </label>
+                    <input type="time" id="v3-hora" aria-label="Hora" hidden>
+                    <input type="date" id="v3-fecha" aria-label="Fecha" hidden>
+                    <div style="flex: 1"></div>
+                    <button type="button" class="v3-enlace-btn" id="v3-opciones-btn" aria-expanded="false" aria-controls="v3-opciones" hidden>Opciones</button>
+                    <div class="v3-opciones" id="v3-opciones" hidden>
+                        <label><input type="checkbox" data-opcion="vel" checked>Respetar la velocidad máxima</label>
+                        <label><input type="checkbox" data-opcion="giros" checked>Respetar los giros prohibidos</label>
+                        <label><input type="checkbox" data-opcion="sentido" checked>Respetar el sentido de circulación</label>
+                    </div>
+                </div>
+                <div class="v3-ruta-res" id="v3-ruta-res" aria-live="polite"></div>
             </section>
             <section data-seccion="capas" hidden>
                 <div class="v3-pendiente">Capas, leyenda de vías y categorías con horarios: fase 4. Las vías y los puntos de interés ya se cargan en el mapa.</div>
@@ -148,8 +215,8 @@
     </div>
     <div class="v3-menu-grupo">
         <h3>Acciones</h3>
-        <button type="button" class="v3-menu-item" data-pendiente="Compartir ruta: fase 2">Compartir ruta</button>
-        <button type="button" class="v3-menu-item" data-pendiente="Imprimir o exportar a PDF: fase 2">Imprimir o exportar a PDF</button>
+        <button type="button" class="v3-menu-item" data-menu="compartir-ruta">Compartir ruta</button>
+        <button type="button" class="v3-menu-item" data-pendiente="Imprimir o exportar a PDF: próximamente">Imprimir o exportar a PDF</button>
         <button type="button" class="v3-menu-item" data-pendiente="Añadir obstáculo: fase 3">Añadir obstáculo</button>
         <button type="button" class="v3-menu-item" data-pendiente="Crear evento: fase 3">Crear evento</button>
     </div>
@@ -167,6 +234,40 @@
         <button type="button" class="v3-menu-item" data-pendiente="Créditos: fase 4">Créditos</button>
     </div>
 </nav>
+
+<!-- Compartir ruta -->
+<div class="v3-velo" id="v3-dlg-compartir" hidden>
+    <div class="v3-dialogo v3-dialogo-compartir" role="dialog" aria-modal="true" aria-labelledby="v3-compartir-titulo">
+        <div class="v3-dialogo-cab">
+            <h2 id="v3-compartir-titulo">Compartir ruta</h2>
+            <button type="button" class="v3-cerrar" data-accion="cerrar-compartir" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="v3-compartir-tabs" role="tablist">
+            <button type="button" role="tab" class="v3-compartir-tab" data-tab="enlace" aria-selected="true" aria-controls="v3-sh-enlace">Copiar enlace</button>
+            <button type="button" role="tab" class="v3-compartir-tab" data-tab="disp" aria-selected="false" aria-controls="v3-sh-disp">Enviar a un dispositivo</button>
+            <button type="button" role="tab" class="v3-compartir-tab" data-tab="qr" aria-selected="false" aria-controls="v3-sh-qr">Código QR</button>
+        </div>
+        <div class="v3-compartir-cuerpo">
+            <div role="tabpanel" id="v3-sh-enlace" data-tabpanel="enlace">
+                <div class="v3-compartir-resumen" id="v3-compartir-resumen"></div>
+                <div class="v3-compartir-fila">
+                    <label style="flex: 1"><span class="v3-oculto-accesible">Enlace</span><input type="text" readonly id="v3-compartir-url"></label>
+                    <button type="button" class="v3-boton-osc" id="v3-copiar">Copiar</button>
+                </div>
+                <p class="v3-compartir-nota">Los obstáculos privados no se incluyen en el enlace.</p>
+            </div>
+            <div role="tabpanel" id="v3-sh-disp" data-tabpanel="disp" hidden>
+                <div class="v3-pendiente">Próximamente: enviar la ruta a otras sesiones abiertas con tu cuenta (móvil, tableta u otro navegador).</div>
+            </div>
+            <div role="tabpanel" id="v3-sh-qr" data-tabpanel="qr" hidden>
+                <div class="v3-compartir-qr">
+                    <div role="img" aria-label="Código QR de la ruta" id="v3-qr"></div>
+                    <div>Escanéalo con el móvil para abrir la ruta.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -179,6 +280,12 @@
     <script src="{{ url_for('static', filename='js/layers/lane-management.js') }}"></script>
     <script src="{{ url_for('static', filename='js/layers/layer-manager.js') }}"></script>
     <script src="{{ url_for('static', filename='js/legend/legend-manager.js') }}"></script>
+    <!-- Cálculo de rutas compartido con v1/v2 (con guardas para la v3: window._v3) -->
+    <script>window._v3 = true;</script>
+    <script src="{{ url_for('static', filename='js/temporal/calendar-manager.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/routing/route-manager.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/vendor/qrcode-generator.js') }}"></script>
     <!-- v3 -->
     <script src="{{ url_for('static', filename='v3/js/v3-escritorio.js') }}"></script>
+    <script src="{{ url_for('static', filename='v3/js/v3-ruta.js') }}"></script>
 {% endblock %}

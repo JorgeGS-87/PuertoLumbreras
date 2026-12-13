@@ -47,6 +47,37 @@ def test_v3_pasa_capa_y_seleccion_al_cliente(client):
     assert '"capa": "vias"' in html and '"sel": "12"' in html
 
 
+def _params_v3(html):
+    import json, re
+    m = re.search(r'window\.GEORUTA_V3 = (\{.*?\});\s*\n', html)
+    assert m, 'GEORUTA_V3 no encontrado'
+    return json.loads(m.group(1))['params']
+
+
+def test_v3_enlace_de_ruta_valido(client):
+    html = client.get('/v3?o=37.55838,-1.81129&d=37.56300,-1.81037&v=camion&e=1&eo=vs'
+                      '&t=llegar&h=2026-12-14T08:30').get_data(as_text=True)
+    params = _params_v3(html)
+    assert params['ruta'] == {'o': [37.55838, -1.81129], 'd': [37.563, -1.81037], 'v': 'camion',
+                              'e': '1', 'eo': 'vs', 't': 'llegar', 'h': '2026-12-14T08:30'}
+    assert 'ruta_invalidos' not in params
+    assert 'v3-ruta.js' in html and 'route-manager.js' in html and 'qrcode-generator.js' in html
+
+
+def test_v3_enlace_de_ruta_ignora_parametros_invalidos(client):
+    html = client.get('/v3?o=abc&d=95,-1.8&v=moto&e=2&eo=vxz&t=ayer&h=2026-13-40T25:00'
+                      '&x=<script>').get_data(as_text=True)
+    params = _params_v3(html)
+    assert 'ruta' not in params
+    assert sorted(params['ruta_invalidos']) == sorted(['o', 'd', 'v', 'e', 'eo', 't', 'h'])
+    assert '<script>' not in html.split('window.GEORUTA_V3', 1)[1].split('</script>', 1)[0]
+
+
+def test_v3_sin_enlace_de_ruta(client):
+    params = _params_v3(client.get('/v3').get_data(as_text=True))
+    assert 'ruta' not in params and 'ruta_invalidos' not in params
+
+
 def test_v3_no_expone_datos_internos_de_la_sesion(client):
     _con_rol(client, 'registrado')
     with client.session_transaction() as s:

@@ -6,3 +6,25 @@ os.environ.setdefault('FLASK_SECRET_KEY', 'clave-de-test')
 os.environ.setdefault('SQLALCHEMY_DATABASE_URI', 'sqlite:///:memory:')
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+import pytest
+
+
+@pytest.fixture(scope='session')
+def client_rutas():
+    """Cliente con la red de vías cargada y sin tráfico real (resultado determinista)."""
+    os.environ['TRAFICO_PROVEEDOR'] = ''
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    from app import app
+    import capas_init
+    import state
+    if state.grafo_vias is None:
+        cwd = os.getcwd()
+        os.chdir(raiz)
+        try:
+            capas_init.cargar_capas_arranque()
+        finally:
+            os.chdir(cwd)
+    assert state.grafo_vias is not None, 'No se pudo cargar la red de vías'
+    return app.test_client()

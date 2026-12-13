@@ -939,6 +939,8 @@ map.on('click', function (e) {
 
     // v2.1 (/v2): sin relleno secuencial; un clic solo fija un punto si se está esperando uno
     if (window._v2ClicsGM && !window._esperandoOrigen && !window._esperandoDestino) return;
+    // v3: origen y destino los gestiona v3-ruta.js
+    if (window._v3) return;
 
     if (window._esperandoOrigen) {
         window._esperandoOrigen = false;
@@ -1016,31 +1018,47 @@ function calcularRuta(forzar = false) {
 
     mostrarProgreso('Analizando obstáculos...', 20);
 
-    // Limpiar nulls del array de obstáculos
-    obstaculos = obstaculos.filter(Boolean);
-
-    const obstaculosActivos = obstaculos.filter(Boolean).map(obs => ({
-        lat:         obs.latlng.lat,
-        lon:         obs.latlng.lng,
-        radio:       RADIO_OBSTACULO_M,
-        nivel:       _nivelObs(obs.obstruccion ?? 0.33),   // delta 1-3 (Amarillo/Naranja/Rojo)
-        obstruccion: obs.obstruccion ?? 0.33
-    }));
-
     // Calcular pesos — puede lanzar error si los campos configurados son inválidos
-    let pesos;
     try {
-        pesos = window._calcularPesosAristas();
+        window._calcularPesosAristas();
     } catch (err) {
         ocultarProgreso();
         showNotification('❌ ' + err.message, 'error');
         return;
     }
 
+    const payload = construirPayloadRuta();
+    _enviarCalculoRuta(payload, forzar);
+}
+
+/**
+ * Petición de /api/calcular-ruta con el estado actual (obstáculos, Momento,
+ * coeficiente de calendario, eventos, vehículo y opciones de emergencia).
+ * La usan calcularRuta() (v1/v2, sin opciones) y v3-ruta.js, que pasa:
+ *   fecha          → fecha de salida (por defecto, obtenerFechaEfectiva())
+ *   sinEventoGlobal→ no calcular factor_eventos_global (v3 envía los eventos por polígono)
+ *   conIds         → incluir el id de cada obstáculo (para los detalles de v3)
+ */
+function construirPayloadRuta(opciones = {}) {
+    // Limpiar nulls del array de obstáculos
+    obstaculos = obstaculos.filter(Boolean);
+
+    const obstaculosActivos = obstaculos.filter(Boolean).map(obs => {
+        const o = {
+            lat:         obs.latlng.lat,
+            lon:         obs.latlng.lng,
+            radio:       RADIO_OBSTACULO_M,
+            nivel:       _nivelObs(obs.obstruccion ?? 0.33),   // delta 1-3 (Amarillo/Naranja/Rojo)
+            obstruccion: obs.obstruccion ?? 0.33
+        };
+        if (opciones.conIds) o.id = obs.obsId ?? null;
+        return o;
+    });
+
     // Coeficiente temporal según día y hora de salida
-    const fechaEfectiva = (typeof obtenerFechaEfectiva === 'function')
+    const fechaEfectiva = opciones.fecha || ((typeof obtenerFechaEfectiva === 'function')
         ? obtenerFechaEfectiva()
-        : new Date();
+        : new Date());
     const coefTemporal = (typeof obtenerCoeficiente === 'function')
         ? obtenerCoeficiente(fechaEfectiva)
         : 1.0;
@@ -1067,8 +1085,8 @@ function calcularRuta(forzar = false) {
     // Calcular factor de evento global: factor máximo sobre todos los segmentos de la capa de vías.
     // obtenerPenalizacionEventos() usa geometría de polígonos → no depende de coordenadas exactas del grafo.
     let factorEventosGlobal = 1.0;
-    if (typeof window.obtenerPenalizacionEventos === 'function') {
-        const fechaEv = (typeof obtenerFechaEfectiva === 'function') ? obtenerFechaEfectiva() : new Date();
+    if (!opciones.sinEventoGlobal && typeof window.obtenerPenalizacionEventos === 'function') {
+        const fechaEv =(typeof obtenerFechaEfectiva === 'function') ? obtenerFechaEfectiva() : new Date();
         const geo = window.currentViasGeoJSON;
         if (geo?.features?.length) {
             outer: for (const feat of geo.features) {
@@ -1089,8 +1107,8 @@ function calcularRuta(forzar = false) {
     }
 
     const payload = {
-        origen:          { lat: puntoOrigen.lat,  lon: puntoOrigen.lng  },
-        destino:         { lat: puntoDestino.lat, lon: puntoDestino.lng },
+        origen:          puntoOrigen  ? { lat: puntoOrigen.lat,  lon: puntoOrigen.lng  } : null,
+        destino:         puntoDestino ? { lat: puntoDestino.lat, lon: puntoDestino.lng } : null,
         obstaculos:            obstaculosActivos,
         pesos:                 pesosEnvio,
         factor_eventos_global: factorEventosGlobal,
@@ -1105,7 +1123,10 @@ function calcularRuta(forzar = false) {
         emerg_giros:     window._emergGiros     !== false,   // true → respetar restricc. giro
         emerg_sentido:   window._emergSentido   !== false,   // true → respetar sentido circulación
     };
+    return payload;
+}
 
+function _enviarCalculoRuta(payload, forzar) {
     setTimeout(() => mostrarProgreso('Buscando nodos cercanos...', 40), 200);
     setTimeout(() => mostrarProgreso('Calculando ruta óptima...',   60), 400);
 

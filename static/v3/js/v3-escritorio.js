@@ -84,6 +84,7 @@
         estado.panel = id && estado.panel !== id ? id : null;
         const panel = $('#v3-panel');
         panel.hidden = !estado.panel;
+        panel.dataset.seccion = estado.panel || '';
         if (estado.panel) {
             $('#v3-panel-titulo').textContent = TITULOS[estado.panel];
             $$('[data-seccion]', panel).forEach(s => { s.hidden = s.dataset.seccion !== estado.panel; });
@@ -93,9 +94,15 @@
         $('#v3-buscador-zona').hidden = estado.panel === 'ruta';
         abrirBases(false);
         refrescarMapa();
+        document.dispatchEvent(new CustomEvent('v3:panel', { detail: estado.panel }));
     }
     window.v3AbrirPanel = abrirPanel;
-    $$('[data-panel]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); abrirPanel(b.dataset.panel); }));
+    $$('[data-panel]').forEach(b => b.addEventListener('click', e => {
+        e.stopPropagation();
+        // El botón Cómo llegar del buscador siempre abre (no alterna)
+        if (b.dataset.panel === 'ruta' && estado.panel === 'ruta') return;
+        abrirPanel(b.dataset.panel);
+    }));
     $('[data-accion="cerrar-panel"]').addEventListener('click', () => abrirPanel(null));
     $('[data-accion="preguntar"]').addEventListener('click', () => aviso('Preguntar a GeoRuta: próximamente'));
 
@@ -112,6 +119,7 @@
     $('#v3-menu-lateral').addEventListener('click', e => {
         const b = e.target.closest('[data-menu]');
         if (b && b.dataset.menu === 'compartida') { abrirMenu(false); alternarCompartida(); }
+        if (b && b.dataset.menu === 'compartir-ruta') { abrirMenu(false); window.v3CompartirRuta?.(); }
     });
 
     function mostrarRail(ver) {
@@ -137,6 +145,29 @@
     // solo guardan su estado (sus capas llegan en fases posteriores).
     const CHIP_CATEGORIA = { salud: 'Centros de salud', colegios: 'Centros Escolares', farmacias: 'Farmacias' };
     let marcadoresPoi = [], grupoPoi = null;
+    // Centros de salud: mismo rojo que el chip, con cruz blanca para distinguirlos
+    // de Centros Escolares por la forma (solo v3; symbology.js no cambia)
+    const ICONO_SALUD = L.divIcon({
+        className: 'v3-icono-salud', iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -9],
+        html: '<svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="#dc2626" stroke="#fff" stroke-width="1.5"/><path d="M9 4.5v9M4.5 9h9" stroke="#fff" stroke-width="2.6"/></svg>',
+    });
+    function iconosSalud() {
+        const grupo = window.puntosLayer;
+        if (!grupo) return;
+        grupo.getLayers().forEach(m => {
+            if (!(m instanceof L.CircleMarker) || !m.feature || m.feature.properties._capa !== 'Centros de salud') return;
+            const p = m.feature.properties;
+            const nuevo = L.marker(m.getLatLng(), { icon: ICONO_SALUD, keyboard: false, title: p.Nombre || p.nombre || '' });
+            nuevo.feature = m.feature;
+            const popup = m.getPopup();
+            if (popup) nuevo.bindPopup(popup.getContent(), popup.options);
+            const tooltip = m.getTooltip();
+            if (tooltip) nuevo.bindTooltip(tooltip.getContent(), tooltip.options);
+            grupo.removeLayer(m);
+            grupo.addLayer(nuevo);
+        });
+    }
+
     function aplicarChips() {
         const grupo = window.puntosLayer;
         if (!grupo) return;
@@ -214,6 +245,7 @@
         if (!it) return;
         cerrarLista();
         input.value = it.titulo;
+        estado.ultimoLugar = { titulo: it.titulo, lat: it.lat, lon: it.lon };   // destino de «Cómo llegar»
         if (marcaBusqueda) map.removeLayer(marcaBusqueda);
         marcaBusqueda = L.marker([it.lat, it.lon], {
             icon: L.divIcon({ className: '', iconSize: [26, 32], iconAnchor: [13, 32],
@@ -247,6 +279,9 @@
         if (el) { e.preventDefault(); elegir(Number(el.dataset.i)); }
     });
     $('#v3-buscar-btn').addEventListener('click', () => { input.focus(); buscar(); });
+    // Para Cómo llegar (v3-ruta.js): misma búsqueda y retirada de la marca del buscador
+    window.v3BuscarLugares = async q => buscarPois(q).concat(await buscarDirecciones(q));
+    window.v3QuitarMarcaBusqueda = () => { if (marcaBusqueda) { map.removeLayer(marcaBusqueda); marcaBusqueda = null; } };
     input.addEventListener('blur', () => setTimeout(cerrarLista, 150));
 
     // ── Cierres comunes ──────────────────────────────────────────────────────
@@ -265,7 +300,7 @@
     // ── Capas de datos (como v1) y parámetros ?capa=&sel= ───────────────────
     if (typeof cargarEnMapa === 'function') {
         cargarEnMapa('vias');
-        Promise.resolve(cargarEnMapa('puntos')).then(aplicarChips);
+        Promise.resolve(cargarEnMapa('puntos')).then(() => { iconosSalud(); aplicarChips(); });
     }
     const params = (window.GEORUTA_V3 && window.GEORUTA_V3.params) || {};
     estado.seleccionPendiente = params.sel || null;      // la selección se aplica con /tabla (fase 6)
@@ -283,5 +318,5 @@
         aviso(`Capa «${params.capa}» no disponible en el mapa`, 'warning');
     }
 
-    console.info('[v3] Escritorio listo (fase 1)');
+    console.info('[v3] Escritorio listo (fase 2)');
 })();

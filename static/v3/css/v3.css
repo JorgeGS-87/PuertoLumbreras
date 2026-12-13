@@ -338,6 +338,129 @@ body.v3 {
 .v3-menu-grupo h3 { margin: 6px 16px 2px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--v3-muted); }
 .v3-menu-grupo .v3-menu-item { border-radius: 0; padding: 9px 16px; }
 
+/* ── Cómo llegar (fase 2) ───────────────────────────────────────────────── */
+.v3-panel[data-seccion="ruta"] .v3-panel-cab { display: none; }       /* la sección lleva su propia cabecera */
+.v3-panel[data-seccion="ruta"] .v3-panel-cuerpo { padding: 0; gap: 0; overflow: hidden; }
+.v3-ruta { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.v3-ruta-cab { padding: 12px 14px 14px; border-bottom: 1px solid var(--v3-line); }
+.v3-ruta-fila { display: flex; align-items: center; gap: 2px; margin-bottom: 12px; }
+.v3-ruta-fila .v3-icono-btn { width: 36px; height: 36px; color: var(--v3-ink); }
+.v3-modos { display: flex; gap: 4px; }
+.v3-modo {
+    display: flex; align-items: center; justify-content: center; width: 42px; height: 40px; padding: 0;
+    border: none; border-radius: 20px; background: transparent; color: #52525b; cursor: pointer;
+}
+.v3-modo:hover { background: var(--v3-hover); }
+.v3-modo[aria-checked="true"], .v3-modo[aria-checked="true"]:hover { background: var(--v3-acc); color: #fff; }
+.v3 .v3-emerg {
+    display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; margin-left: 2px;
+    border: 1px solid var(--v3-line-2); border-radius: 18px; background: #fff; color: var(--v3-ink-2);
+    font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.v3-emerg:hover { background: var(--v3-hover); }
+.v3-emerg[aria-pressed="true"], .v3-emerg[aria-pressed="true"]:hover { background: var(--v3-rojo); border-color: var(--v3-rojo); color: #fff; }
+.v3-ruta-puntos { display: flex; gap: 10px; align-items: center; }
+.v3-ruta-guia { width: 14px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.v3-ruta-guia-o { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #475569; }
+.v3-ruta-guia i { width: 2px; height: 3px; background: #94a3b8; }
+.v3-ruta-campos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.v3-ruta-campo { position: relative; }
+.v3-ruta-campo input {
+    width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--v3-line-2); border-radius: 8px;
+    font: inherit; font-size: 14px; color: var(--v3-ink); background: #fff; text-overflow: ellipsis;
+}
+.v3 .v3-ruta-campo input:focus-visible { outline: 2px solid var(--v3-acc); outline-offset: -1px; }
+.v3-sugerencias { top: 42px; z-index: 20; max-height: 300px; }
+.v3-ruta-hora {
+    padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    border-bottom: 1px solid var(--v3-line);
+}
+.v3-ruta-hora select {
+    height: 34px; border: none; border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px;
+    font-weight: 600; color: var(--v3-ink); background: var(--v3-hover); cursor: pointer;
+}
+.v3-ruta-hora input { height: 34px; border: 1px solid var(--v3-line-2); border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px; }
+.v3 .v3-enlace-btn {
+    height: 34px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 600;
+    color: var(--v3-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.v3-opciones { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 6px 2px; font-size: 13px; color: var(--v3-ink-2); }
+.v3-opciones label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.v3-opciones input { accent-color: var(--v3-ink); }
+.v3-ruta-res { flex: 1; min-height: 0; overflow-y: auto; }
+.v3-ruta-estado { padding: 16px; font-size: 14px; color: var(--v3-muted); line-height: 1.5; }
+.v3-ruta-estado.error { color: var(--v3-rojo); }
+.v3-ruta-llegada { padding: 10px 16px; font-size: 13px; color: var(--v3-ink-2); background: #fafaf8; border-bottom: 1px solid var(--v3-line); }
+.v3-tarjeta-ruta { padding: 14px 16px; border-bottom: 1px solid var(--v3-line); border-left: 4px solid transparent; background: #fff; }
+.v3-tarjeta-ruta.sel { border-left-color: var(--v3-acc); background: #fafaf8; }
+.v3-tarjeta-ruta > button[data-ruta] {
+    display: flex; gap: 12px; width: 100%; text-align: left; border: none; background: transparent;
+    padding: 0; font: inherit; color: var(--v3-ink); cursor: pointer;
+}
+.v3-tarjeta-via { font-size: 15px; overflow-wrap: anywhere; }
+.v3-tarjeta-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.v3-ruta-chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; }
+.v3-ruta-chip.ok  { background: #dcfce7; color: #166534; }
+.v3-ruta-chip.ev  { background: #ccfbf1; color: #115e59; }
+.v3-ruta-chip.obs { background: #ffedd5; color: #9a3412; }
+.v3-tarjeta-cifras { text-align: right; flex-shrink: 0; }
+.v3-tarjeta-tiempo { font-size: 17px; font-weight: 700; }
+.v3-tarjeta-tiempo.rapida { color: var(--v3-verde); }
+.v3-tarjeta-km, .v3-tarjeta-sal { font-size: 13px; color: var(--v3-muted); }
+.v3 .v3-detalles-btn {
+    margin-top: 10px; height: 32px; padding: 0 14px; border: 1px solid var(--v3-ink); border-radius: 16px;
+    background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--v3-ink); cursor: pointer;
+}
+.v3-det-cab { padding: 12px 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--v3-line); }
+.v3-det-cab .v3-icono-btn { width: 34px; height: 34px; color: var(--v3-ink); }
+.v3-det-sub { font-size: 13px; color: var(--v3-muted); }
+.v3-det-titulo { padding: 14px 14px 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--v3-muted); }
+.v3-incid { display: flex; gap: 10px; align-items: flex-start; margin: 0 14px 8px; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+.v3-incid i { width: 10px; height: 10px; margin-top: 4px; border-radius: 2px; flex-shrink: 0; }
+.v3-incid div { flex: 1; }
+.v3-incid div span { display: block; color: var(--v3-muted); }
+.v3-incid b { white-space: nowrap; }
+.v3-incid.obs { background: #fff7ed; } .v3-incid.obs i { background: #c2410c; } .v3-incid.obs b { color: #c2410c; }
+.v3-incid.ev  { background: #f0fdfa; } .v3-incid.ev i  { background: #0f766e; } .v3-incid.ev b  { color: #0f766e; }
+.v3-incid.otra { background: #f8fafc; } .v3-incid.otra i { background: #475569; } .v3-incid.otra b { color: #334155; }
+.v3-incid-vacio { margin: 0 14px 8px; font-size: 13px; color: var(--v3-muted); }
+.v3-det-total { margin: 0 14px; padding: 8px 12px; display: flex; justify-content: space-between; font-size: 13px; border-top: 1px dashed var(--v3-line-2); }
+.v3-pasos { list-style: none; margin: 0; padding: 0 0 12px; }
+.v3-pasos li { display: flex; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--v3-hover); font-size: 14px; }
+.v3-pasos li > span:first-child {
+    width: 24px; height: 24px; border-radius: 50%; background: var(--v3-hover); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
+}
+.v3-pasos li > span:nth-child(2) { flex: 1; }
+.v3-pasos li > span:last-child { font-size: 13px; color: var(--v3-muted); white-space: nowrap; }
+.v3-marca-ruta { background: none; border: none; }
+.v3-icono-salud { background: none; border: none; }
+.v3-ruta-alt { cursor: pointer; }
+
+/* Compartir ruta */
+.v3-dialogo-compartir { width: 460px; }
+.v3-compartir-tabs { display: flex; gap: 4px; padding: 8px 18px 0; border-bottom: 1px solid var(--v3-line); }
+.v3 .v3-compartir-tab {
+    height: 40px; padding: 0 10px; border: none; background: none; cursor: pointer;
+    font-size: 14px; color: var(--v3-muted); border-bottom: 3px solid transparent;
+}
+.v3-compartir-tab[aria-selected="true"] { color: var(--v3-ink); font-weight: 700; border-bottom-color: var(--v3-acc); }
+.v3-compartir-cuerpo { padding: 18px; min-height: 190px; }
+.v3-compartir-resumen { font-size: 13px; color: var(--v3-muted); margin-bottom: 8px; }
+.v3-compartir-fila { display: flex; gap: 8px; }
+.v3-compartir-fila input {
+    width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--v3-line-2); border-radius: 8px;
+    font: inherit; font-size: 13px; color: var(--v3-ink); background: #f8f8f6;
+}
+.v3 .v3-boton-osc {
+    height: 40px; padding: 0 16px; border: none; border-radius: 8px; background: var(--v3-ink); color: #fff;
+    font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.v3-compartir-nota { margin: 10px 0 0; font-size: 12px; color: var(--v3-muted); }
+.v3-compartir-qr { display: flex; gap: 18px; align-items: center; font-size: 14px; line-height: 1.5; }
+.v3-compartir-qr #v3-qr { flex-shrink: 0; width: 180px; height: 180px; padding: 6px; border: 1px solid var(--v3-line); border-radius: 8px; background: #fff; }
+.v3-compartir-qr #v3-qr svg { display: block; width: 100%; height: 100%; }
+
 /* ── Páginas mínimas (/acceso, /tabla, /usuarios, 403) ───────────────────── */
 .v3-pagina { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px; }
 .v3-tarjeta {
