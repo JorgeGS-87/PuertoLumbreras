@@ -50,6 +50,21 @@ const puntosAttrPalette = [
     '#27ae60', '#2980b9', '#8e44ad', '#c0392b', '#d35400',
 ];
 
+// ==================== SIMBOLOGÍA DE PUNTOS DE INTERÉS ====================
+// Color fijo por categoría (campo «tipo» del shapefile). Las cinco primeras
+// conservan el color que se les asignaba por orden de capa, para que añadir
+// una categoría no cambie el de las demás. Las capas que no están aquí
+// (p. ej. _manual) siguen tomando la paleta por orden desde PUNTOS_COLOR_LIBRE.
+const simbologiaPuntos = {
+    'Centros Escolares': '#e74c3c',
+    'Farmacias':         '#3498db',
+    'Gasolineras':       '#2ecc71',
+    'Monumento':         '#f39c12',
+    'Restaurantes':      '#9b59b6',
+    'Centros de salud':  '#dc2626',
+};
+const PUNTOS_COLOR_LIBRE = 5;
+
 // ==================== ASIGNACIÓN DE COLORES ====================
 
 function assignColorForVia(val) {

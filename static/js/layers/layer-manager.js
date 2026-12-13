@@ -186,12 +186,12 @@ function eliminarCapa(tipo) {
 
 // ==================== CARGAR EN MAPA ====================
 
-function cargarEnMapa(tipo, mostrarLoader = false) {
+function cargarEnMapa(tipo, mostrarLoader = false) {   // devuelve la promesa de la carga
     const endpoints = { vias: '/api/obtener-vias', puntos: '/api/obtener-puntos-interes' };
     const endpoint  = endpoints[tipo];
     if (!endpoint) return;
 
-    fetch(endpoint)
+    return fetch(endpoint)
         .then(r => {
             if (!r.ok) throw new Error('HTTP ' + r.status);
             return r.json();
@@ -258,7 +258,10 @@ function cargarEnMapa(tipo, mostrarLoader = false) {
                 const capas        = geojson.capas || {};
                 const colores      = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#34495e'];
                 const colorPorCapa = {};
-                Object.keys(capas).forEach((nombre, i) => { colorPorCapa[nombre] = colores[i % colores.length]; });
+                // Color fijo por categoría (symbology.js); el resto, por orden como antes
+                const fijos        = (typeof simbologiaPuntos !== 'undefined') ? simbologiaPuntos : {};
+                let libre          = Object.keys(capas).some(n => fijos[n]) && typeof PUNTOS_COLOR_LIBRE !== 'undefined' ? PUNTOS_COLOR_LIBRE : 0;
+                Object.keys(capas).forEach(nombre => { colorPorCapa[nombre] = fijos[nombre] || colores[libre++ % colores.length]; });
 
                 puntosInteresLayerGroup = L.layerGroup();
                 geojson.features.forEach(feature => {

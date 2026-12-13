@@ -225,3 +225,7 @@ DB/usuarios/
 DB/originales/
 comparacion/
 backups/
+
+# Logotipos oficiales originales (pesados); los de v3/ se versionan
+static/img/oficiales/*.jpg
+static/img/oficiales/*.png

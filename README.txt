@@ -170,3 +170,13 @@ NOTAS
 - Si cambias la capa de vias, vuelve a configurar los atributos de ruta
 - La base de datos MongoDB se llama "georuta" (coleccion: "usuarios")
 - Para hacer copia de seguridad de usuarios: mongodump --db georuta
+
+FUENTES DE DATOS Y ATRIBUCIONES
+-------------------------------
+- Vias y centros sanitarios de OpenStreetMap:
+  (c) OpenStreetMap contributors, licencia ODbL (https://www.openstreetmap.org/copyright)
+- Posicion de los consultorios de Almendricos y La Campana (catalogo de centros
+  sanitarios): CartoCiudad (c) Instituto Geografico Nacional (IGN), CC BY 4.0
+- Ortofoto PNOA: (c) Instituto Geografico Nacional (IGN), CC BY 4.0
+- Scripts que generan o corrigen datos de POI: scripts/anadir_centros_salud.py y
+  scripts/arreglar_codificacion.py

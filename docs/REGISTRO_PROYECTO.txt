@@ -532,3 +532,53 @@ V3 - FASE 0 Y FASE 1 (13/12/2026)
          Logotipos oficiales (static/img/oficiales/v3/) aún sin usar.
 [PENDIENTE] Datos previos: algunos nombres de farmacias tienen la codificación
          rota en los datos ("GARCÖA", "GàMEZ"). No se ha tocado static/data.
+
+========================================================================
+V3 - DATOS: CENTROS DE SALUD, CODIFICACIÓN DE POI, GITIGNORE (13/12/2026)
+========================================================================
+[HECHO]  Codificación rota en POI: 7 textos de las 4 farmacias (Nombre y
+         Dirección) estaban en CP850 leído como Latin-1 ("GARCÖA" -> GARCÍA,
+         "GàMEZ" -> GÓMEZ, "Almer¡a" -> Almería, "Regi¢n" -> Región). Hipótesis
+         comprobada byte a byte (CP437 no encaja) y con los nombres de esas
+         farmacias en OSM. Corregido con scripts/arreglar_codificacion.py (solo
+         cambia el .dbf; idempotente). Copia del original en backups/. Vías,
+         portales y calendario revisados: sin mojibake ("Mediterrània" es
+         legítimo). MongoDB solo guarda usuarios.
+[HECHO]  Nueva categoría de POI "Centros de salud" (8) en PuntosDinteres.zip,
+         con scripts/anadir_centros_salud.py (reproducible; copia del original
+         en backups/). Mismo POIs.shp, EPSG:3857, UTF-8; campos nuevos
+         "subtipo" (Hospital / Centro de salud / Consultorio) y "fuente" (OSM /
+         MurciaSalud + CartoCiudad), vacíos en los 35 POI anteriores, que no
+         cambian. Posición OSM = centroide real del objeto. Cada punto revisado
+         sobre la ortofoto PNOA. Excluidos: sede del Virgen del Alcázar en
+         Águilas y Cruz Roja Águilas (etiquetados como hospital en OSM).
+           Centro de Salud de Puerto Lumbreras, Consultorio Barrio del Francés
+           (OSM); Consultorio de Almendricos (C/ Cortada 13) y Consultorio de
+           La Campana / Pozo Higuera (C/ del Centro 1, dirección del catálogo
+           oficial) (MurciaSalud + CartoCiudad); hospitales Rafael Méndez y
+           Virgen del Alcázar (Lorca), La Inmaculada (Huércal-Overa) y
+           Policlínica Águilas (OSM). Teléfono y web solo donde OSM los tiene.
+[HECHO]  symbology.js: tabla fija simbologiaPuntos (colores por categoría; los
+         5 anteriores conservan el color que tenían en v1/v2; Centros de salud
+         #dc2626). layer-manager.js la usa si existe y cargarEnMapa devuelve la
+         promesa de la carga (la v1 no usa el valor). /v3: los chips Centros de
+         salud, Colegios y Farmacias filtran los POI del mapa.
+[HECHO]  Atribución "© OpenStreetMap contributors (ODbL)" y "CartoCiudad © IGN
+         (CC BY 4.0)" en README.txt y en el panel Ayuda de /v3.
+[HECHO]  .gitignore: static/img/oficiales/*.jpg y *.png (originales); los de
+         static/img/oficiales/v3/ siguen versionados.
+[NOTA]   El shapefile reescrito no lleva .sbn/.sbx (índices opcionales de
+         ArcGIS que geopandas no genera) y los campos de texto tienen ancho 80
+         (116 en URL) en lugar de 254, sin recortar ningún texto.
+[VERIFICADO] 13/12/2026: tests 68 pasados (.venv; nuevos en
+         tests/test_datos_pois.py: sin mojibake, CRS, categorías intactas,
+         centros de salud). Playwright (instancia 5055): colores de POI iguales
+         en /, /v2.0 y /v2.1; 43 POI; chips de /v3 filtran (18/18), sin errores JS.
+[PENDIENTE] Consultorio El Esparragal (C/ Río Duero s/n, 30891) sin ubicar con
+         seguridad; añadir a mano cuando haya edición en /tabla. (En el
+         callejero catastral, C/ Río Duero está en la población de La Estación,
+         a unos 2 km del núcleo del Esparragal.)
+[PENDIENTE] La lista de la Zona Básica de Salud 49 se basa en el catálogo de
+         centros sanitarios de CartoCiudad (registros SEIG) porque murciasalud.es
+         bloquea el acceso automático (control anti-bots). Pendiente de
+         contrastar a mano con MurciaSalud.

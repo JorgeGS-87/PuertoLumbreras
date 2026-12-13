@@ -131,11 +131,28 @@
         if (b) aviso(b.dataset.pendiente);
     });
 
-    // ── Chips de filtro (estado; el filtrado llega con el panel Capas) ──────
+    // ── Chips de filtro ─────────────────────────────────────────────────────
+    // Los de categorías de POI filtran los puntos del mapa: con alguno activo
+    // solo se ven esas categorías; sin ninguno, todas. Obstáculos y Eventos
+    // solo guardan su estado (sus capas llegan en fases posteriores).
+    const CHIP_CATEGORIA = { salud: 'Centros de salud', colegios: 'Centros Escolares', farmacias: 'Farmacias' };
+    let marcadoresPoi = [], grupoPoi = null;
+    function aplicarChips() {
+        const grupo = window.puntosLayer;
+        if (!grupo) return;
+        if (grupo !== grupoPoi) { grupoPoi = grupo; marcadoresPoi = grupo.getLayers(); }   // capa recargada
+        const activas = new Set(Object.keys(CHIP_CATEGORIA).filter(k => estado.chips[k]).map(k => CHIP_CATEGORIA[k]));
+        marcadoresPoi.forEach(m => {
+            const ver = !activas.size || activas.has(m.feature && m.feature.properties._capa);
+            if (ver && !grupo.hasLayer(m)) grupo.addLayer(m);
+            else if (!ver && grupo.hasLayer(m)) grupo.removeLayer(m);
+        });
+    }
     $$('.v3-chip').forEach(c => c.addEventListener('click', () => {
         const on = c.getAttribute('aria-pressed') !== 'true';
         c.setAttribute('aria-pressed', String(on));
         estado.chips[c.dataset.chip] = on;
+        aplicarChips();
         document.dispatchEvent(new CustomEvent('v3:chips', { detail: Object.assign({}, estado.chips) }));
     }));
 
@@ -248,7 +265,7 @@
     // ── Capas de datos (como v1) y parámetros ?capa=&sel= ───────────────────
     if (typeof cargarEnMapa === 'function') {
         cargarEnMapa('vias');
-        cargarEnMapa('puntos');
+        Promise.resolve(cargarEnMapa('puntos')).then(aplicarChips);
     }
     const params = (window.GEORUTA_V3 && window.GEORUTA_V3.params) || {};
     estado.seleccionPendiente = params.sel || null;      // la selección se aplica con /tabla (fase 6)

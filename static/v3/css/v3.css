@@ -245,6 +245,7 @@ body.v3 {
 .v3-buscador-zona { left: 16px; top: 16px; right: 80px; display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; pointer-events: none; }
 .v3-buscador-zona > * { pointer-events: auto; }
 .v3-buscador-caja { position: relative; width: 400px; max-width: 100%; }
+.v3-atribucion { margin: 4px 2px 0; font-size: 12px; line-height: 1.5; color: var(--v3-muted, #6b7280); }
 .v3-buscador {
     display: flex; align-items: center; height: 48px; background: #fff; border-radius: 24px;
     box-shadow: 0 2px 6px rgba(15,23,42,.2); padding: 0 6px 0 18px; gap: 6px;
