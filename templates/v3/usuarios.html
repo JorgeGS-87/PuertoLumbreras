@@ -1,0 +1,18 @@
+{% extends 'v3/base.html' %}
+{# /usuarios — solo admin (control en servidor). Fase 0: página mínima.
+   La administración de usuarios (Usuarios.dc.html) llega en la fase 5. #}
+{% block titulo %}Usuarios{% endblock %}
+{% block pagina %}usuarios{% endblock %}
+{% block cuerpo %}
+<main class="v3-pagina" data-requiere-rol="admin">
+    <div class="v3-tarjeta">
+        <h1>Administración de usuarios</h1>
+        <p>Estadísticas, búsqueda, filtros por rol y estado y edición de usuarios: fase 5.
+           Mientras tanto sigue disponible el panel actual.</p>
+        <div class="v3-acciones">
+            <a class="v3-boton primario" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
+            <a class="v3-boton" href="{{ url_for('auth_bp.admin_usuarios_page') }}">Panel actual de usuarios</a>
+        </div>
+    </div>
+</main>
+{% endblock %}

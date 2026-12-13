@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>GeoRuta v3 — administrar cuentas</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hov:hover{background:#f0f0ed}
+.fila:hover{background:#f8f8f6}
+input:focus,select:focus{outline:2px solid #2563eb;outline-offset:-1px}
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #121417; background: #f4f4f2">
+
+<header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #121417; color: #fff">
+<div style="width: 30px; height: 30px; border-radius: 8px; background: #2563eb; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg></div>
+<div style="font-weight: 700; font-size: 16px">GeoRuta <span style="font-weight: 400; color: #a3a3a3">· Cuentas</span></div>
+<div style="flex: 1"></div>
+<a href="Main.dc.html" style="display: flex; align-items: center; height: 34px; padding: 0 12px; border: 1px solid rgba(255,255,255,.3); border-radius: 17px; color: #fff; font-size: 13px; font-weight: 600; text-decoration: none">Volver al mapa</a>
+</header>
+<div aria-hidden="true" style="height: 4px; background: #2563eb"></div>
+
+<div style="flex: 1; display: flex; flex-wrap: wrap; min-height: 0">
+<main style="flex: 999 1 640px; min-width: 0; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+<sc-for list="{{ stats }}" as="st" hint-placeholder-count="4">
+<div style="background: #fff; border: 1px solid #e7e5e0; border-radius: 12px; padding: 14px 16px">
+<div style="font-size: 28px; font-weight: 700">{{ st.n }}</div>
+<div style="font-size: 13px; color: #57534e">{{ st.label }}</div>
+</div>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<label style="flex: 1 1 260px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #d4d4d0; border-radius: 10px; background: #fff">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#57534e" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+<span style="position: absolute; left: -9999px">Buscar</span>
+<input type="text" placeholder="Buscar por nombre o correo" style="flex: 1; min-width: 0; border: none; outline: none; font: inherit; font-size: 14px; background: transparent">
+</label>
+<label><span style="position: absolute; left: -9999px">Rol</span><select style="height: 40px; border: 1px solid #d4d4d0; border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; background: #fff"><option>Todos los roles</option><option>Administrador</option><option>Registrado</option></select></label>
+<label><span style="position: absolute; left: -9999px">Estado</span><select style="height: 40px; border: 1px solid #d4d4d0; border-radius: 10px; padding: 0 10px; font: inherit; font-size: 14px; background: #fff"><option>Todos los estados</option><option>Activas</option><option>Desactivadas</option></select></label>
+<button type="button" onClick="{{ nuevo }}" style="height: 40px; padding: 0 16px; border: none; border-radius: 10px; background: #121417; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Nueva cuenta</button>
+</div>
+
+<div style="background: #fff; border: 1px solid #e7e5e0; border-radius: 12px; overflow: auto">
+<div role="table" aria-label="Cuentas" style="min-width: 760px; font-size: 14px">
+<div role="row" style="display: grid; grid-template-columns: 2fr 2.2fr 1.2fr 1.1fr 1.2fr 1.3fr 100px; background: #f8f8f6; font-size: 12px; font-weight: 600; color: #57534e">
+<sc-for list="{{ cabecera }}" as="h" hint-placeholder-count="7"><span role="columnheader" style="padding: 10px 14px; border-bottom: 1px solid #e7e5e0">{{ h }}</span></sc-for>
+</div>
+<sc-for list="{{ usuarios }}" as="u" hint-placeholder-count="5">
+<div role="row" class="fila" style="{{ u.style }}">
+<span role="cell" style="padding: 10px 14px; display: flex; align-items: center; gap: 10px"><span style="position: relative; width: 30px; height: 30px; border-radius: 50%; background: #e7e5e0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">{{ u.ini }}<span style="position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; background: {{ u.online }}"></span></span><strong style="font-weight: 600">{{ u.nombre }}</strong></span>
+<span role="cell" style="padding: 10px 14px; display: flex; align-items: center; color: #3f3f46">{{ u.email }}</span>
+<span role="cell" style="padding: 10px 14px; display: flex; align-items: center"><span style="{{ u.rolStyle }}">{{ u.rol }}</span></span>
+<span role="cell" style="padding: 10px 14px; display: flex; align-items: center"><span style="{{ u.estStyle }}">{{ u.estado }}</span></span>
+<span role="cell" style="padding: 10px 14px; display: flex; align-items: center; color: #57534e">{{ u.alta }}</span>
+<span role="cell" style="padding: 10px 14px; display: flex; align-items: center; color: #57534e">{{ u.acceso }}</span>
+<span role="cell" style="padding: 6px 10px; display: flex; align-items: center; gap: 2px">
+<button type="button" onClick="{{ u.editar }}" class="hov" aria-label="Editar {{ u.nombre }}" title="Editar" style="width: 32px; height: 32px; border: none; border-radius: 50%; background: transparent; cursor: pointer; color: #3f3f46"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>
+<button type="button" class="hov" aria-label="Eliminar {{ u.nombre }}" title="Eliminar" style="width: 32px; height: 32px; border: none; border-radius: 50%; background: transparent; cursor: pointer; color: #b91c1c"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+</span>
+</div>
+</sc-for>
+</div>
+</div>
+</main>
+
+<sc-if value="{{ panel }}" hint-placeholder-val="{{ true }}">
+<aside aria-label="{{ panelTitulo }}" style="flex: 0 0 340px; background: #fff; border-left: 1px solid #e7e5e0; padding: 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center">
+<h2 style="margin: 0; flex: 1; font-size: 18px; font-weight: 700">{{ panelTitulo }}</h2>
+<button type="button" onClick="{{ cerrar }}" class="hov" aria-label="Cerrar" style="width: 34px; height: 34px; border: none; border-radius: 50%; background: #fff; cursor: pointer; font-size: 18px; color: #57534e">✕</button>
+</div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Nombre de usuario<input type="text" defaultValue="{{ f.nombre }}" style="height: 40px; border: 1px solid #d4d4d0; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 400"></label>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Correo electrónico<input type="email" defaultValue="{{ f.email }}" style="height: 40px; border: 1px solid #d4d4d0; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 400"></label>
+<div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Rol
+<div role="radiogroup" aria-label="Rol" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; background: #f0f0ed; border-radius: 10px">
+<sc-for list="{{ roles }}" as="r" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{ r.on }}" onClick="{{ r.pick }}" style="{{ r.style }}">{{ r.label }}</button></sc-for>
+</div></div>
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">Contraseña<input type="password" placeholder="{{ f.passHint }}" style="height: 40px; border: 1px solid #d4d4d0; border-radius: 10px; padding: 0 12px; font: inherit; font-size: 14px; font-weight: 400"></label>
+<label style="display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer"><input type="checkbox" checked="{{ activa }}" onChange="{{ toggleActiva }}" style="width: 18px; height: 18px; accent-color: #121417">Cuenta activa</label>
+<div style="flex: 1"></div>
+<div style="display: flex; gap: 8px; justify-content: flex-end">
+<button type="button" onClick="{{ cerrar }}" class="hov" style="height: 40px; padding: 0 16px; border: 1px solid #d4d4d0; border-radius: 20px; background: #fff; font: inherit; font-size: 14px; cursor: pointer">Cancelar</button>
+<button type="button" onClick="{{ cerrar }}" style="height: 40px; padding: 0 18px; border: none; border-radius: 20px; background: #2563eb; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Guardar</button>
+</div>
+</aside>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+const USUARIOS = [
+  ['Administrador', 'admin@[CORREO]', 'admin', true, '12/06/2026', 'Ahora', true],
+  ['[USUARIO 1]', '[CORREO 1]', 'registrado', true, '03/11/2026', 'Hace 2 h', true],
+  ['[USUARIO 2]', '[CORREO 2]', 'registrado', true, '20/11/2026', 'Ayer', false],
+  ['[USUARIO 3]', '[CORREO 3]', 'registrado', false, '01/10/2026', '15/10/2026', false]
+];
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { panel: 'editar', idx: 1, rol: 'registrado', activa: true }; }
+  renderVals() {
+    const s = this.state;
+    const badge = (bg, c) => 'display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: ' + bg + '; color: ' + c;
+    const u = USUARIOS[s.idx] || ['', '', 'registrado', true];
+    const nuevo = s.panel === 'nuevo';
+    return {
+      stats: [{ n: USUARIOS.length, label: 'Cuentas' }, { n: USUARIOS.filter((x) => x[3]).length, label: 'Activas' }, { n: USUARIOS.filter((x) => x[2] === 'admin').length, label: 'Administradores' }, { n: USUARIOS.filter((x) => x[6]).length, label: 'En línea' }],
+      cabecera: ['Usuario', 'Correo', 'Rol', 'Estado', 'Alta', 'Último acceso', ''],
+      usuarios: USUARIOS.map((x, i) => ({ nombre: x[0], email: x[1], ini: x[0].replace(/[^A-Za-zÁ-ú]/g, '').charAt(0) || 'U',
+        rol: x[2] === 'admin' ? 'Administrador' : 'Registrado', rolStyle: x[2] === 'admin' ? badge('#dbeafe', '#1e40af') : badge('#f0f0ed', '#3f3f46'),
+        estado: x[3] ? 'Activa' : 'Desactivada', estStyle: x[3] ? badge('#dcfce7', '#166534') : badge('#fee2e2', '#991b1b'),
+        alta: x[4], acceso: x[5], online: x[6] ? '#16a34a' : '#d4d4d0',
+        style: 'display: grid; grid-template-columns: 2fr 2.2fr 1.2fr 1.1fr 1.2fr 1.3fr 100px; border-bottom: 1px solid #f0f0ed; ' + (s.panel === 'editar' && i === s.idx ? 'background: #eff6ff' : ''),
+        editar: () => this.setState({ panel: 'editar', idx: i, rol: x[2], activa: x[3] }) })),
+      panel: !!s.panel, panelTitulo: nuevo ? 'Nueva cuenta' : 'Editar cuenta',
+      f: nuevo ? { nombre: '', email: '', passHint: 'Mínimo 6 caracteres' } : { nombre: u[0], email: u[1], passHint: 'Déjala vacía para no cambiarla' },
+      roles: [['registrado', 'Registrado'], ['admin', 'Administrador']].map(([id, label]) => ({ label, on: s.rol === id, pick: () => this.setState({ rol: id }),
+        style: 'height: 34px; border: none; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; ' + (s.rol === id ? 'background: #fff; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.12)' : 'background: transparent; color: #57534e') })),
+      activa: s.activa, toggleActiva: () => this.setState({ activa: !s.activa }),
+      nuevo: () => this.setState({ panel: 'nuevo', rol: 'registrado', activa: true }),
+      cerrar: () => this.setState({ panel: null })
+    };
+  }
+}
+</script>
+</body>
+</html>

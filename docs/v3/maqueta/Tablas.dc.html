@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>GeoRuta v3 — datos (estilo QGIS)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hov:hover{background:#ecebe7}
+.tb:hover{background:#e2e1dc}
+.fila:hover{background:#f6f6f3}
+input:focus,select:focus{outline:2px solid #2563eb;outline-offset:-1px}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 820px; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; font-size: 13px; color: #121417; background: #f4f4f2">
+
+<!-- Barra de título -->
+<header style="height: 44px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 12px; background: #121417; color: #fff">
+<div style="width: 24px; height: 24px; border-radius: 6px; background: #2563eb; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/></svg></div>
+<strong style="font-size: 14px">GeoRuta · Datos</strong>
+<div style="flex: 1"></div>
+<span style="font-size: 12px; color: #a3a3a3">{{ rolTexto }}</span>
+<a href="Main.dc.html" style="height: 28px; display: flex; align-items: center; padding: 0 10px; border: 1px solid rgba(255,255,255,.3); border-radius: 14px; color: #fff; font-size: 12px; font-weight: 600; text-decoration: none">Volver al mapa</a>
+</header>
+
+<!-- Menú -->
+<nav aria-label="Menú" style="height: 30px; flex-shrink: 0; display: flex; align-items: center; gap: 2px; padding: 0 8px; background: #fff; border-bottom: 1px solid #e2e1dc">
+<sc-for list="{{ menus }}" as="m" hint-placeholder-count="6"><button type="button" class="hov" style="height: 26px; padding: 0 10px; border: none; border-radius: 4px; background: transparent; font: inherit; font-size: 13px; cursor: pointer">{{ m }}</button></sc-for>
+</nav>
+
+<!-- Barra de herramientas -->
+<div role="toolbar" aria-label="Herramientas" style="height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 2px; padding: 0 8px; background: #f4f4f2; border-bottom: 1px solid #e2e1dc">
+<sc-for list="{{ herramientas }}" as="h" hint-placeholder-count="10">
+<sc-if value="{{ h.sep }}" hint-placeholder-val="{{ false }}"><span style="width: 1px; height: 22px; background: #d4d4d0; margin: 0 6px"></span></sc-if>
+<sc-if value="{{ h.btn }}" hint-placeholder-val="{{ true }}">
+<button type="button" class="tb" onClick="{{ h.pick }}" aria-label="{{ h.label }}" aria-pressed="{{ h.on }}" title="{{ h.label }}" style="{{ h.style }}">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ h.d }}"/></svg>
+</button>
+</sc-if>
+</sc-for>
+</div>
+
+<div style="flex: 1; display: flex; min-height: 0">
+<!-- Panel de capas -->
+<aside aria-label="Capas" style="width: 230px; flex-shrink: 0; background: #fff; border-right: 1px solid #e2e1dc; display: flex; flex-direction: column">
+<div style="height: 30px; display: flex; align-items: center; padding: 0 4px 0 10px; font-weight: 600; border-bottom: 1px solid #e2e1dc; background: #fafaf8"><span style="flex: 1">Capas</span>
+<sc-if value="{{ admin }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ abrirImportar }}" class="hov" title="Añadir capa" aria-label="Añadir capa" style="width: 26px; height: 26px; border: none; border-radius: 4px; background: transparent; cursor: pointer; font-size: 18px; line-height: 1">+</button></sc-if></div>
+<div style="padding: 6px">
+<sc-for list="{{ capas }}" as="c" hint-placeholder-count="4">
+<div style="{{ c.style }}">
+<input type="checkbox" defaultChecked="{{ c.visible }}" aria-label="Mostrar {{ c.nombre }}" style="accent-color: #121417">
+<span style="width: 14px; height: 4px; border-radius: 2px; background: {{ c.color }}"></span>
+<button type="button" onClick="{{ c.pick }}" style="flex: 1; text-align: left; border: none; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer">{{ c.nombre }}</button>
+<span style="font-size: 11px; color: #57534e">{{ c.n }}</span>
+</div>
+</sc-for>
+</div>
+<div style="margin-top: auto; padding: 10px; border-top: 1px solid #e2e1dc; font-size: 12px; color: #57534e">Capa activa: <strong style="color: #121417">{{ capaNombre }}</strong></div>
+</aside>
+
+<!-- Mapa + tabla -->
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+<div style="flex: 1; min-height: 0; position: relative; background: #f2efe8; cursor: {{ cursor }}">
+<svg viewBox="0 0 1000 420" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Mapa de la capa activa" style="position: absolute; inset: 0; width: 100%; height: 100%">
+<rect width="1000" height="420" fill="#f2efe8"/>
+<path d="M0 150 C 250 130, 520 180, 1000 125 L1000 165 C 560 215, 260 165, 0 190 Z" fill="#e6dcc6"/>
+</svg>
+<sc-for list="{{ segmentos }}" as="g" hint-placeholder-count="8">
+<svg viewBox="0 0 1000 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"><path d="{{ g.d }}" stroke="{{ g.halo }}" stroke-width="14" fill="none" stroke-linecap="round"/><path d="{{ g.d }}" stroke="{{ g.color }}" stroke-width="{{ g.ancho }}" fill="none" stroke-linecap="round" onClick="{{ g.pick }}" style="cursor: pointer; pointer-events: stroke"/></svg>
+</sc-for>
+<sc-for list="{{ puntos }}" as="p" hint-placeholder-count="3">
+<svg viewBox="0 0 1000 420" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"><circle cx="{{ p.x }}" cy="{{ p.y }}" r="8" fill="{{ p.color }}" stroke="{{ p.borde }}" stroke-width="3" onClick="{{ p.pick }}" style="cursor: pointer; pointer-events: all"/></svg>
+</sc-for>
+<div style="position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; background: #fff; border: 1px solid #e2e1dc; border-radius: 6px; overflow: hidden">
+<button type="button" class="hov" aria-label="Acercar" style="width: 32px; height: 32px; border: none; border-bottom: 1px solid #e2e1dc; background: #fff; font-size: 16px; cursor: pointer">+</button>
+<button type="button" class="hov" aria-label="Alejar" style="width: 32px; height: 32px; border: none; background: #fff; font-size: 16px; cursor: pointer">−</button>
+</div>
+</div>
+
+<!-- Tabla de atributos acoplada -->
+<section aria-label="Tabla de atributos" style="height: 300px; flex-shrink: 0; display: flex; flex-direction: column; background: #fff; border-top: 1px solid #d4d4d0">
+<div style="height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 10px; background: #fafaf8; border-bottom: 1px solid #e2e1dc">
+<strong>Tabla de atributos — {{ capaNombre }}</strong>
+<span style="color: #57534e">Objetos: {{ total }}, filtrados: {{ nFilas }}, seleccionados: 1</span>
+<div style="flex: 1"></div>
+<sc-if value="{{ editando }}" hint-placeholder-val="{{ false }}"><span style="font-weight: 600; color: #c2410c">Modo edición</span></sc-if>
+</div>
+<div role="toolbar" aria-label="Herramientas de la tabla" style="display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid #e2e1dc">
+<sc-for list="{{ tablaTools }}" as="h" hint-placeholder-count="14">
+<sc-if value="{{ h.sep }}" hint-placeholder-val="{{ false }}"><span style="width: 1px; height: 20px; background: #d4d4d0; margin: 0 5px"></span></sc-if>
+<sc-if value="{{ h.btn }}" hint-placeholder-val="{{ true }}"><button type="button" class="tb" onClick="{{ h.pick }}" aria-label="{{ h.label }}" title="{{ h.label }}" style="{{ h.style }}"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ h.d }}"/></svg></button></sc-if>
+</sc-for>
+<div style="flex: 1"></div>
+<a href="Main.dc.html" style="height: 28px; display: flex; align-items: center; padding: 0 10px; border-radius: 6px; background: #2563eb; color: #fff; font-size: 12px; font-weight: 600; text-decoration: none">Llevar al mapa</a>
+<div style="position: relative">
+<button type="button" onClick="{{ toggleExp }}" aria-expanded="{{ expOpen }}" class="hov" style="height: 28px; padding: 0 10px; border: 1px solid #d4d4d0; border-radius: 6px; background: #fff; font: inherit; font-size: 12px; cursor: pointer">Exportar ▾</button>
+<sc-if value="{{ expOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; right: 0; bottom: 34px; width: 280px; background: #fff; border: 1px solid #e2e1dc; border-radius: 10px; box-shadow: 0 12px 32px rgba(0,0,0,.16); padding: 10px; z-index: 6; display: flex; flex-direction: column; gap: 8px">
+<div role="radiogroup" aria-label="Qué exportar" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding: 3px; background: #f0f0ed; border-radius: 7px">
+<sc-for list="{{ alcances }}" as="a" hint-placeholder-count="3"><button type="button" role="radio" aria-checked="{{ a.on }}" onClick="{{ a.pick }}" style="{{ a.style }}">{{ a.label }}</button></sc-for>
+</div>
+<sc-for list="{{ formatos }}" as="f" hint-placeholder-count="6"><button type="button" class="hov" style="display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 8px; border: none; border-radius: 6px; background: #fff; font: inherit; font-size: 12px; cursor: pointer; text-align: left"><span>{{ f.nombre }}</span><span style="color: #57534e">{{ f.ext }}</span></button></sc-for>
+</div>
+</sc-if>
+</div>
+<button type="button" onClick="{{ abrirComp }}" class="hov" style="height: 28px; padding: 0 10px; border: 1px solid #d4d4d0; border-radius: 6px; background: #fff; font: inherit; font-size: 12px; cursor: pointer">Compartir</button>
+</div>
+<div style="flex: 1; overflow: auto">
+<div role="table" aria-label="Atributos" style="min-width: 100%">
+<div role="row" style="{{ filaCab }}">
+<sc-for list="{{ cols }}" as="h" hint-placeholder-count="6"><span role="columnheader" style="padding: 6px 10px; border-bottom: 1px solid #e2e1dc; border-right: 1px solid #f0f0ed; font-weight: 600; white-space: nowrap">{{ h }}</span></sc-for>
+</div>
+<sc-for list="{{ filas }}" as="f" hint-placeholder-count="8">
+<div role="row" class="fila" onClick="{{ f.pick }}" style="{{ f.style }}">
+<sc-for list="{{ f.celdas }}" as="v" hint-placeholder-count="6">
+<span role="cell" style="padding: 4px 10px; border-bottom: 1px solid #f0f0ed; border-right: 1px solid #f0f0ed; white-space: nowrap; display: flex; align-items: center; min-height: 20px">
+<sc-if value="{{ editando }}" hint-placeholder-val="{{ false }}"><input type="text" defaultValue="{{ v }}" aria-label="Editar valor" style="width: 100%; height: 22px; box-sizing: border-box; border: 1px solid #d4d4d0; border-radius: 4px; padding: 0 4px; font: inherit; font-size: 12px"></sc-if>
+<sc-if value="{{ noEditando }}" hint-placeholder-val="{{ true }}">{{ v }}</sc-if>
+</span>
+</sc-for>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-top: 1px solid #e2e1dc; background: #fafaf8">
+<label><span style="position: absolute; left: -9999px">Filtro de la tabla</span><select onChange="{{ cambiarFiltro }}" style="height: 26px; border: 1px solid #d4d4d0; border-radius: 5px; font: inherit; font-size: 12px; background: #fff"><option value="todos">Mostrar todos los objetos</option><option value="sel">Mostrar objetos seleccionados</option><option value="vis">Mostrar objetos visibles en el mapa</option><option value="exp">Filtro avanzado (expresión)</option></select></label>
+<sc-if value="{{ filtroExp }}" hint-placeholder-val="{{ false }}">
+<label style="flex: 1; display: flex"><span style="position: absolute; left: -9999px">Expresión de filtro</span><input type="text" value="highway = 'residential'" style="flex: 1; height: 26px; border: 1px solid #d4d4d0; border-radius: 5px; padding: 0 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px"></label>
+<button type="button" style="height: 26px; padding: 0 10px; border: none; border-radius: 5px; background: #121417; color: #fff; font: inherit; font-size: 12px; cursor: pointer">Aplicar</button>
+</sc-if>
+</div>
+</section>
+</div>
+
+<!-- Caja de herramientas de procesos -->
+<aside aria-label="Caja de herramientas" style="width: 290px; flex-shrink: 0; background: #fff; border-left: 1px solid #e2e1dc; display: flex; flex-direction: column; min-height: 0">
+<div style="height: 30px; display: flex; align-items: center; padding: 0 10px; font-weight: 600; border-bottom: 1px solid #e2e1dc; background: #fafaf8">Procesos</div>
+<sc-if value="{{ sinHerr }}" hint-placeholder-val="{{ true }}">
+<div style="flex: 1; overflow-y: auto; padding: 6px">
+<sc-for list="{{ grupos }}" as="g" hint-placeholder-count="3">
+<div style="font-size: 11px; font-weight: 700; color: #57534e; text-transform: uppercase; letter-spacing: .04em; padding: 10px 8px 4px">{{ g.titulo }}</div>
+<sc-for list="{{ g.items }}" as="it" hint-placeholder-count="4"><button type="button" onClick="{{ it.pick }}" class="hov" style="{{ it.style }}">{{ it.label }}</button></sc-for>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ conHerr }}" hint-placeholder-val="{{ false }}">
+<div style="flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 6px"><button type="button" onClick="{{ volverHerr }}" class="hov" aria-label="Volver a la lista de procesos" style="width: 28px; height: 28px; border: none; border-radius: 50%; background: #fff; cursor: pointer">‹</button><strong style="font-size: 14px">{{ herrTitulo }}</strong></div>
+<sc-for list="{{ campos }}" as="f" hint-placeholder-count="4">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600">{{ f.label }}
+<sc-if value="{{ f.esSelect }}" hint-placeholder-val="{{ true }}"><select style="height: 30px; border: 1px solid #d4d4d0; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 400; background: #fff"><sc-for list="{{ f.opciones }}" as="o" hint-placeholder-count="3"><option>{{ o }}</option></sc-for></select></sc-if>
+<sc-if value="{{ f.esTexto }}" hint-placeholder-val="{{ false }}"><input type="text" defaultValue="{{ f.valor }}" style="height: 30px; border: 1px solid #d4d4d0; border-radius: 6px; padding: 0 8px; font: inherit; font-size: 12px; font-weight: 400"></sc-if>
+</label>
+</sc-for>
+<sc-if value="{{ esMerge }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600">Capas a combinar
+<sc-for list="{{ capasPuntos }}" as="c" hint-placeholder-count="2"><label style="display: flex; align-items: center; gap: 8px; font-weight: 400"><input type="checkbox" defaultChecked="{{ true }}" style="accent-color: #121417">{{ c }}</label></sc-for>
+</div>
+</sc-if>
+<div style="font-size: 12px; color: #57534e">Salida: capa nueva en el panel Capas. No modifica las originales.</div>
+<button type="button" onClick="{{ ejecutar }}" style="height: 34px; border: none; border-radius: 6px; background: #2563eb; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Ejecutar</button>
+</div>
+</sc-if>
+</aside>
+</div>
+
+<sc-if value="{{ compOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; background: rgba(18,20,23,.45); display: flex; align-items: center; justify-content: center; z-index: 20">
+<div role="dialog" aria-label="Compartir" style="width: 480px; max-width: calc(100% - 32px); background: #fff; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.3); padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center"><h2 style="margin: 0; flex: 1; font-size: 17px; font-weight: 700">Compartir</h2><button type="button" onClick="{{ cerrarComp }}" class="hov" aria-label="Cerrar" style="width: 32px; height: 32px; border: none; border-radius: 50%; background: #fff; cursor: pointer; font-size: 16px; color: #57534e">✕</button></div>
+<sc-for list="{{ enlaces }}" as="e" hint-placeholder-count="2">
+<div>
+<div style="font-size: 12px; font-weight: 600; margin-bottom: 6px">{{ e.titulo }}</div>
+<div style="display: flex; gap: 6px">
+<label style="flex: 1"><span style="position: absolute; left: -9999px">{{ e.titulo }}</span><input type="text" readonly value="{{ e.url }}" style="width: 100%; box-sizing: border-box; height: 34px; padding: 0 8px; border: 1px solid #d4d4d0; border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 11px; background: #f8f8f6"></label>
+<button type="button" onClick="{{ e.copiar }}" style="height: 34px; padding: 0 12px; border: none; border-radius: 6px; background: #121417; color: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer">{{ e.boton }}</button>
+</div>
+</div>
+</sc-for>
+<div style="font-size: 12px; color: #57534e">Quien abra el enlace necesita sesión, con su propio rol.</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ dlgSel }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; background: rgba(18,20,23,.45); display: flex; align-items: center; justify-content: center; z-index: 20">
+<div role="dialog" aria-label="{{ selTituloDlg }}" style="width: 560px; max-width: calc(100% - 32px); background: #fff; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.3); padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center"><h2 style="margin: 0; flex: 1; font-size: 17px; font-weight: 700">{{ selTituloDlg }}</h2><button type="button" onClick="{{ cerrarSel }}" class="hov" aria-label="Cerrar" style="width: 32px; height: 32px; border: none; border-radius: 50%; background: #fff; cursor: pointer; font-size: 16px; color: #57534e">✕</button></div>
+<sc-if value="{{ esSelExp }}" hint-placeholder-val="{{ true }}">
+<div style="display: grid; grid-template-columns: 1fr 180px; gap: 10px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600">Expresión<textarea rows="6" style="border: 1px solid #d4d4d0; border-radius: 8px; padding: 8px; font-family: 'JetBrains Mono', monospace; font-size: 12px; resize: vertical">"maxspeed" >= 50 AND "oneway" = 'no'</textarea></label>
+<div style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600">Campos
+<div style="border: 1px solid #e2e1dc; border-radius: 8px; padding: 4px; font-weight: 400; font-family: 'JetBrains Mono', monospace; max-height: 130px; overflow: auto">
+<sc-for list="{{ cols }}" as="c" hint-placeholder-count="6"><button type="button" class="hov" style="display: block; width: 100%; text-align: left; padding: 3px 6px; border: none; border-radius: 4px; background: #fff; font: inherit; font-size: 12px; cursor: pointer">"{{ c }}"</button></sc-for>
+</div></div>
+</div>
+</sc-if>
+<sc-if value="{{ esSelLoc }}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; font-size: 12px; font-weight: 600">
+<label style="display: flex; flex-direction: column; gap: 4px">Seleccionar objetos de<select style="height: 30px; border: 1px solid #d4d4d0; border-radius: 6px; font: inherit; font-weight: 400; background: #fff"><option>Puntos de interés</option><option>Vías</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px">Comparando con<select style="height: 30px; border: 1px solid #d4d4d0; border-radius: 6px; font: inherit; font-weight: 400; background: #fff"><option>Obstáculos</option><option>Eventos</option><option>Vías</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px">Relación<select style="height: 30px; border: 1px solid #d4d4d0; border-radius: 6px; font: inherit; font-weight: 400; background: #fff"><option>A una distancia de</option><option>Intersecan</option><option>Están dentro de</option><option>Contienen</option><option>Tocan</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px">Distancia (m)<input type="text" value="100" style="height: 30px; border: 1px solid #d4d4d0; border-radius: 6px; padding: 0 8px; font: inherit; font-weight: 400"></label>
+</div>
+</sc-if>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600">Modo<select style="height: 30px; border: 1px solid #d4d4d0; border-radius: 6px; font: inherit; font-weight: 400; background: #fff"><option>Crear nueva selección</option><option>Añadir a la selección actual</option><option>Quitar de la selección actual</option><option>Seleccionar dentro de la selección actual</option></select></label>
+<div style="display: flex; justify-content: flex-end; gap: 8px">
+<button type="button" onClick="{{ cerrarSel }}" class="hov" style="height: 34px; padding: 0 14px; border: 1px solid #d4d4d0; border-radius: 6px; background: #fff; font: inherit; font-size: 13px; cursor: pointer">Cerrar</button>
+<button type="button" onClick="{{ cerrarSel }}" style="height: 34px; padding: 0 14px; border: none; border-radius: 6px; background: #2563eb; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Seleccionar</button>
+</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ impOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; background: rgba(18,20,23,.45); display: flex; align-items: center; justify-content: center; z-index: 20">
+<div role="dialog" aria-label="Añadir capa" style="width: 500px; max-width: calc(100% - 32px); background: #fff; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.3); padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: center"><h2 style="margin: 0; flex: 1; font-size: 17px; font-weight: 700">Añadir capa</h2><button type="button" onClick="{{ cerrarImp }}" class="hov" aria-label="Cerrar" style="width: 32px; height: 32px; border: none; border-radius: 50%; background: #fff; cursor: pointer; font-size: 16px; color: #57534e">✕</button></div>
+<div style="border: 2px dashed #d4d4d0; border-radius: 10px; padding: 22px; text-align: center; font-size: 13px; color: #3f3f46">Arrastra un archivo aquí o <button type="button" style="border: none; background: none; padding: 0; font: inherit; font-weight: 600; color: #1d4ed8; cursor: pointer">elige uno</button></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; font-size: 12px">
+<sc-for list="{{ formatosImp }}" as="f" hint-placeholder-count="6"><div style="padding: 8px 10px; border: 1px solid #e2e1dc; border-radius: 8px"><strong>{{ f.nombre }}</strong><div style="color: #57534e">{{ f.det }}</div></div></sc-for>
+</div>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 13px"><input type="checkbox" defaultChecked="{{ true }}" style="accent-color: #121417">Reproyectar a EPSG:4258 si viene en otro SRC</label>
+<div style="display: flex; justify-content: flex-end; gap: 8px">
+<button type="button" onClick="{{ cerrarImp }}" class="hov" style="height: 34px; padding: 0 14px; border: 1px solid #d4d4d0; border-radius: 6px; background: #fff; font: inherit; font-size: 13px; cursor: pointer">Cancelar</button>
+<button type="button" onClick="{{ importar }}" style="height: 34px; padding: 0 14px; border: none; border-radius: 6px; background: #2563eb; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Añadir</button>
+</div>
+</div>
+</div>
+</sc-if>
+
+<!-- Barra de estado -->
+<footer style="height: 26px; flex-shrink: 0; display: flex; align-items: center; gap: 18px; padding: 0 10px; background: #fafaf8; border-top: 1px solid #e2e1dc; font-size: 12px; color: #3f3f46">
+<span>Coordenada -1,81097 ; 37,56170</span>
+<span>Escala 1:5.000</span>
+<div style="flex: 1"></div>
+<span>EPSG:4258</span>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"rol":{"editor":"enum","options":["invitado","registrado","admin"],"default":"admin"},"$preview":{"width":1440,"height":900}}'>
+const D0 = {
+  vias: { nombre: 'Vías', n: 2090, color: '#64748b', cols: ['id', 'name', 'highway', 'maxspeed', 'lanes', 'oneway'], filas: [
+    ['1021', 'Calle San Francisco', 'secondary', '50', '2', 'no'], ['1022', 'Calle Cruz', 'residential', '30', '1', 'yes'],
+    ['1023', 'Calle Mayor', 'residential', '30', '1', 'no'], ['1024', 'Calle Caño', 'residential', '30', '1', 'yes'],
+    ['1025', 'Avenida de Andalucía', 'primary', '50', '2', 'no'], ['1026', '', 'track', '', '1', 'no'],
+    ['1027', 'Calle Molino', 'residential', '30', '1', 'no'], ['1028', 'Calle Cabezo', 'residential', '30', '1', 'no'] ],
+    geo: ['M560 0 C 545 150, 610 260, 600 420', 'M260 260 L760 245', 'M180 0 L240 420', 'M0 90 L1000 70', 'M760 0 L700 420', 'M40 360 L240 330', 'M340 0 L380 420', 'M300 330 L720 315'] },
+  pois: { nombre: 'Puntos de interés', n: 35, color: '#2563eb', cols: ['id', 'Nombre', 'tipo'], filas: [['1', 'Centro de Salud', 'Sanitario'], ['2', 'Biblioteca Pública Municipal', 'Cultural'], ['3', 'Iglesia Nuestra Señora del Rosario', 'Religioso']], pts: [[640, 60], [700, 200], [470, 280]] },
+  obs: { nombre: 'Obstáculos', n: 2, color: '#ea580c', cols: ['id', 'calle', 'nivel'], filas: [['OBS-01', 'Calle Caño', 'Bloqueado'], ['OBS-02', 'Calle Mayor', 'Peligro']], pts: [[420, 80], [212, 210]] },
+  ev: { nombre: 'Eventos', n: 1, color: '#15803d', cols: ['nombre', 'inicio', 'horas', 'nivel'], filas: [['Mercado semanal', '14/12 9:00', '4', 'Peligro']], pts: [[620, 300]] }
+};
+const ICON = {
+  mover: 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+  acercar: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M11 8v6M8 11h6',
+  alejar: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M8 11h6',
+  extension: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  identificar: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7h.01',
+  seleccionar: 'M4 4l7 17 2-7 7-2z',
+  editar: 'M4 20h4L19 9l-4-4L4 16z',
+  guardar: 'M5 3h12l4 4v14H3V3zM7 3v6h8V3M7 21v-7h10v7',
+  tabla: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14',
+  selExp: 'M4 4h16v16H4zM8 9h5M8 12h3M8 15h6M17 8l-2 8',
+  selLoc: 'M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10zM12 9v4M10 11h4',
+  deselec: 'M4 4l7 17 2-7 7-2zM15 15l6 6M21 15l-6 6',
+  invertir: 'M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4',
+  arriba: 'M12 19V5M6 11l6-6 6 6',
+  zoomSel: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M8 11h6M11 8v6',
+  anadir: 'M12 5v14M5 12h14',
+  borrar: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+  campoNuevo: 'M4 5h10v14H4zM18 9v6M15 12h6',
+  campoBorrar: 'M4 5h10v14H4zM15 12h6',
+  calculadora: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'
+};
+const HERR = {
+  selAttr: { t: 'Seleccionar por atributos', campos: [['Capa', 's', ['Vías', 'Puntos de interés']], ['Expresión', 't', "maxspeed >= 50 AND oneway = 'no'"], ['Modo', 's', ['Nueva selección', 'Añadir a la selección', 'Quitar de la selección']]] },
+  selLoc: { t: 'Seleccionar por localización', campos: [['Seleccionar objetos de', 's', ['Puntos de interés', 'Vías']], ['Que', 's', ['estén a menos de', 'intersequen', 'estén dentro de']], ['Distancia (m)', 't', '100'], ['De los objetos de', 's', ['Obstáculos', 'Eventos', 'Vías']]] },
+  buffer: { t: 'Buffer', campos: [['Capa', 's', ['Obstáculos', 'Vías', 'Puntos de interés']], ['Distancia (m)', 't', '50'], ['Disolver resultado', 's', ['No', 'Sí']], ['Nombre de la capa nueva', 't', 'Obstáculos_buffer_50m']] },
+  clip: { t: 'Recortar', campos: [['Capa', 's', ['Vías', 'Puntos de interés']], ['Recortar con', 's', ['Eventos', 'Obstáculos_buffer_50m']], ['Nombre de la capa nueva', 't', 'Vías_recortadas']] },
+  inter: { t: 'Intersección', campos: [['Capa', 's', ['Vías']], ['Superponer con', 's', ['Eventos']], ['Nombre de la capa nueva', 't', 'Vías_en_eventos']] },
+  dif: { t: 'Diferencia', campos: [['Capa', 's', ['Vías']], ['Restar', 's', ['Eventos']], ['Nombre de la capa nueva', 't', 'Vías_fuera_eventos']] },
+  disolver: { t: 'Disolver', campos: [['Capa', 's', ['Vías']], ['Agrupar por campo', 's', ['highway', 'name']], ['Nombre de la capa nueva', 't', 'Vías_por_tipo']] },
+  merge: { t: 'Combinar capas', merge: true, campos: [['Nombre de la capa nueva', 't', 'Puntos de interés (todos)'], ['Añadir campo con la capa de origen', 's', ['Sí', 'No']]] },
+  reproy: { t: 'Reproyectar capa', campos: [['Capa', 's', ['Puntos importados (KML)', 'Vías']], ['SRC de destino', 's', ['EPSG:4258', 'EPSG:25830', 'EPSG:4326']], ['Nombre de la capa nueva', 't', 'capa_reproyectada']] },
+  nueva: { t: 'Nueva capa vacía', campos: [['Nombre', 't', 'Puntos de encuentro'], ['Geometría', 's', ['Punto', 'Línea', 'Polígono']], ['SRC', 's', ['EPSG:4258', 'EPSG:25830']]] }
+};
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { dlg: null, filtro: 'todos', extra: [], herrSel: null, imp: false, capa: 'vias', sel: 1, herr: 'mover', editando: false, exp: false, alc: 'filtrado', comp: false, copiado: -1 }; }
+  renderVals() {
+    const s = this.state;
+    const D = Object.assign({}, D0);
+    s.extra.forEach((e) => { D[e.k] = e; });
+    const d = D[s.capa], rol = this.props.rol ?? 'admin', admin = rol === 'admin';
+    const grid = 'display: grid; grid-template-columns: repeat(' + d.cols.length + ', minmax(100px, 1fr)); ';
+    const activo = (id) => s.herr === id || (id === 'editar' && s.editando && admin);
+    const tool = (id, label) => ({ btn: true, sep: false, label, d: ICON[id], on: activo(id),
+      pick: () => (id === 'editar' ? (admin && this.setState({ editando: !s.editando })) : (id === 'selExp' || id === 'selLoc' ? this.setState({ dlg: id }) : (['guardar', 'deselec'].includes(id) ? null : this.setState({ herr: id })))),
+      style: 'width: 32px; height: 32px; border: none; border-radius: 5px; cursor: pointer; display: flex; align-items: center; justify-content: center; ' + (activo(id) ? 'background: #dbeafe; color: #1d4ed8' : 'background: transparent; color: #3f3f46') + ((id === 'editar' || id === 'guardar') && !admin ? '; opacity: .35; cursor: not-allowed' : '') });
+    const sep = { btn: false, sep: true };
+    const selCol = '#facc15';
+    return {
+      rolTexto: admin ? 'Administrador · lectura y edición' : 'Solo lectura',
+      menus: ['Proyecto', 'Editar', 'Ver', 'Capa', 'Vectorial', 'Ayuda'],
+      herramientas: [tool('mover', 'Desplazar mapa'), tool('acercar', 'Acercar'), tool('alejar', 'Alejar'), tool('extension', 'Extensión de la capa'), sep,
+        tool('identificar', 'Identificar objetos'), tool('seleccionar', 'Seleccionar objetos'), tool('selExp', 'Seleccionar por expresión'), tool('selLoc', 'Seleccionar por localización'), tool('deselec', 'Deseleccionar todo'), sep, tool('editar', 'Conmutar edición'), tool('guardar', 'Guardar cambios'), sep, tool('tabla', 'Abrir tabla de atributos')],
+      cursor: s.herr === 'mover' ? 'grab' : 'crosshair',
+      capas: Object.keys(D).map((k) => ({ nombre: D[k].nombre, n: D[k].n, color: D[k].color, visible: true,
+        pick: () => this.setState({ capa: k, sel: 0, editando: false }),
+        style: 'display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; ' + (s.capa === k ? 'background: #dbeafe; font-weight: 600' : '') })),
+      capaNombre: d.nombre, total: d.n, nFilas: d.filas.length,
+      segmentos: D.vias.geo.map((g, i) => ({ d: g, ancho: s.capa === 'vias' && i === s.sel ? 7 : (i === 0 || i === 4 ? 9 : 6),
+        color: s.capa === 'vias' && i === s.sel ? selCol : (i === 0 ? '#fde68a' : '#ffffff'),
+        halo: s.capa === 'vias' && i === s.sel ? '#121417' : 'transparent',
+        pick: () => this.setState({ capa: 'vias', sel: i }) })),
+      puntos: s.capa === 'vias' ? [] : (d.pts || []).map(([x, y], i) => ({ x, y, color: i === s.sel ? selCol : d.color, borde: i === s.sel ? '#121417' : '#ffffff', pick: () => this.setState({ sel: i }) })),
+      cols: d.cols, filaCab: grid + 'position: sticky; top: 0; background: #f4f4f2',
+      filas: d.filas.map((r, i) => ({ celdas: r.map((v) => v || 'NULL'), pick: () => this.setState({ sel: i }),
+        style: grid + 'cursor: pointer; ' + (i === s.sel ? 'background: #fef9c3' : '') })),
+      expOpen: s.exp, toggleExp: () => this.setState({ exp: !s.exp }),
+      alcances: [['todo', 'Todo'], ['filtrado', 'Filtrado'], ['sel', 'Selección']].map(([id, label]) => ({ label, on: s.alc === id, pick: () => this.setState({ alc: id }),
+        style: 'height: 26px; border: none; border-radius: 5px; font: inherit; font-size: 12px; cursor: pointer; ' + (s.alc === id ? 'background: #fff; font-weight: 700; box-shadow: 0 1px 2px rgba(0,0,0,.12)' : 'background: transparent; color: #57534e') })),
+      formatos: [{ nombre: 'Proyecto para QGIS (capas, estilos y metadatos)', ext: '.gpkg' }, { nombre: 'GeoJSON', ext: '.geojson' }, { nombre: 'Shapefile', ext: '.zip' }, { nombre: 'GeoPackage', ext: '.gpkg' }, { nombre: 'KML', ext: '.kml' }, { nombre: 'CSV (sin geometría)', ext: '.csv' }],
+      compOpen: s.comp, abrirComp: () => this.setState({ comp: true, exp: false, copiado: -1 }), cerrarComp: () => this.setState({ comp: false }),
+      enlaces: [
+        ['Esta tabla con el filtro', '/tabla?capa=' + s.capa + '&filtro=highway%3D%27residential%27'],
+        ['El elemento seleccionado en el mapa', '/v3?capa=' + s.capa + '&sel=' + d.filas[Math.min(s.sel, d.filas.length - 1)][0]]
+      ].map(([titulo, url], i) => ({ titulo, url, boton: s.copiado === i ? 'Copiado' : 'Copiar', copiar: () => this.setState({ copiado: i }) })),
+      admin,
+      dlgSel: !!s.dlg, esSelExp: s.dlg === 'selExp', esSelLoc: s.dlg === 'selLoc', cerrarSel: () => this.setState({ dlg: null }),
+      selTituloDlg: s.dlg === 'selLoc' ? 'Seleccionar por localización' : 'Seleccionar por expresión',
+      filtroExp: s.filtro === 'exp', cambiarFiltro: (e) => this.setState({ filtro: e.target.value }),
+      tablaTools: (() => {
+        const t = (id, label, soloAdmin, accion) => ({ btn: true, sep: false, label, d: ICON[id], pick: () => (soloAdmin && !admin ? null : (accion ? accion() : null)),
+          style: 'width: 28px; height: 28px; border: none; border-radius: 5px; cursor: pointer; display: flex; align-items: center; justify-content: center; ' + (id === 'editar' && s.editando && admin ? 'background: #dbeafe; color: #1d4ed8' : 'background: transparent; color: #3f3f46') + (soloAdmin && !admin ? '; opacity: .35; cursor: not-allowed' : '') });
+        const sp = { btn: false, sep: true };
+        return [t('editar', 'Conmutar edición', true, () => this.setState({ editando: !s.editando })), t('guardar', 'Guardar cambios', true), t('anadir', 'Añadir objeto', true), t('borrar', 'Borrar objetos seleccionados', true), sp,
+          t('selExp', 'Seleccionar por expresión', false, () => this.setState({ dlg: 'selExp' })), t('invertir', 'Invertir selección', false), t('deselec', 'Deseleccionar todo', false), t('arriba', 'Mover selección arriba', false), t('zoomSel', 'Zoom a la selección', false), sp,
+          t('campoNuevo', 'Nuevo campo', true), t('campoBorrar', 'Borrar campo', true), t('calculadora', 'Calculadora de campos', true)];
+      })(),
+      abrirImportar: () => this.setState({ imp: true }), impOpen: s.imp, cerrarImp: () => this.setState({ imp: false }),
+      formatosImp: [{ nombre: 'GeoPackage', det: 'Capas, estilos y metadatos de QGIS' }, { nombre: 'Shapefile', det: '.zip con .shp, .dbf, .prj y .cpg' }, { nombre: 'GeoJSON', det: 'Puntos, líneas o polígonos' }, { nombre: 'KML / KMZ', det: 'Google Earth' }, { nombre: 'CSV', det: 'Con columnas de X e Y' }, { nombre: 'QGIS', det: 'Estilo .qml junto a la capa' }],
+      importar: () => this.setState({ imp: false, extra: s.extra.concat([{ k: 'imp' + s.extra.length, nombre: 'Puntos importados (KML)', n: 12, color: '#7c3aed', cols: ['id', 'Nombre', 'tipo'], filas: [['101', 'Punto de encuentro 1', 'Encuentro'], ['102', 'Punto de encuentro 2', 'Encuentro']], pts: [[300, 120], [820, 280]] }]) }),
+      sinHerr: !s.herrSel, conHerr: !!s.herrSel,
+      grupos: [
+        { titulo: 'Geoprocesos', items: [['buffer', 'Buffer'], ['clip', 'Recortar'], ['inter', 'Intersección'], ['dif', 'Diferencia'], ['disolver', 'Disolver']] },
+        { titulo: 'Gestión de capas', items: [['merge', 'Combinar capas (merge)'], ['nueva', 'Nueva capa vacía'], ['reproy', 'Reproyectar capa']] }
+      ].map((g) => ({ titulo: g.titulo, items: g.items.map(([id, label]) => ({ label, pick: () => this.setState({ herrSel: id }),
+        style: 'display: block; width: 100%; text-align: left; padding: 7px 10px; border: none; border-radius: 6px; background: #fff; font: inherit; font-size: 13px; cursor: pointer; ' + (!admin && ['merge', 'nueva', 'buffer', 'clip', 'inter', 'dif', 'disolver'].includes(id) ? 'color: #a3a3a3' : 'color: #121417') })) })),
+      herrTitulo: s.herrSel ? HERR[s.herrSel].t : '', esMerge: !!(s.herrSel && HERR[s.herrSel].merge),
+      campos: s.herrSel ? HERR[s.herrSel].campos.map(([label, tipo, v]) => ({ label, esSelect: tipo === 's', esTexto: tipo === 't', opciones: tipo === 's' ? v : [], valor: tipo === 't' ? v : '' })) : [],
+      capasPuntos: ['Puntos de interés'].concat(s.extra.map((e) => e.nombre)),
+      volverHerr: () => this.setState({ herrSel: null }),
+      ejecutar: () => {
+        if (s.herrSel === 'merge') this.setState({ herrSel: null, extra: s.extra.concat([{ k: 'm' + s.extra.length, nombre: 'Puntos de interés (todos)', n: 35 + 12, color: '#0891b2', cols: ['id', 'Nombre', 'tipo', 'origen'], filas: [['1', 'Centro de Salud', 'Sanitario', 'Puntos de interés'], ['101', 'Punto de encuentro 1', 'Encuentro', 'Puntos importados (KML)']], pts: [[640, 60], [300, 120]] }]) });
+        else if (s.herrSel === 'buffer') this.setState({ herrSel: null, extra: s.extra.concat([{ k: 'b' + s.extra.length, nombre: 'Obstáculos_buffer_50m', n: 2, color: '#fb923c', cols: ['id', 'calle', 'nivel', 'buffer_m'], filas: [['OBS-01', 'Calle Caño', 'Bloqueado', '50'], ['OBS-02', 'Calle Mayor', 'Peligro', '50']], pts: [[420, 80], [212, 210]] }]) });
+        else this.setState({ herrSel: null });
+      },
+      puedeEditar: admin, editando: s.editando && admin, noEditando: !(s.editando && admin),
+      toggleEditar: () => this.setState({ editando: !s.editando }),
+      editarStyle: 'height: 28px; padding: 0 10px; border-radius: 6px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; ' + (s.editando ? 'border: none; background: #2563eb; color: #fff' : 'border: 1px solid #d4d4d0; background: #fff; color: #121417')
+    };
+  }
+}
+</script>
+</body>
+</html>

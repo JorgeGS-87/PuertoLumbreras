@@ -1,0 +1,15 @@
+{% extends 'v3/base.html' %}
+{# Página 403 de la v3: el rol de la sesión no permite ver la página pedida. #}
+{% block titulo %}Acceso denegado{% endblock %}
+{% block pagina %}denegado{% endblock %}
+{% block cuerpo %}
+<main class="v3-pagina" data-requiere-rol="admin">
+    <div class="v3-tarjeta">
+        <h1>No tienes permiso para ver esta página</h1>
+        <p>Esta sección es solo para administradores.</p>
+        <div class="v3-acciones">
+            <a class="v3-boton primario" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
+        </div>
+    </div>
+</main>
+{% endblock %}

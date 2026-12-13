@@ -1,0 +1,65 @@
+{# Macros de cuenta v3: formulario de acceso (modal en Escritorio y página /acceso) y Mi cuenta.
+   La lógica está en static/v3/js/v3-cuenta.js y usa /api/auth/*. #}
+
+{% macro formulario_acceso(en_pagina=False) %}
+<div class="v3-dialogo-cab">
+    <div class="v3-pestanas" role="tablist" aria-label="Tipo de acceso">
+        <button type="button" role="tab" class="v3-pestana" data-tab="entrar" aria-selected="true">Iniciar sesión</button>
+        <button type="button" role="tab" class="v3-pestana" data-tab="crear" aria-selected="false">Crear cuenta</button>
+    </div>
+    {% if not en_pagina %}
+    <button type="button" class="v3-cerrar" data-accion="cerrar" aria-label="Cerrar">✕</button>
+    {% endif %}
+</div>
+<div class="v3-dialogo-sub" data-sub>Accede a tus obstáculos, eventos e historial.</div>
+<form class="v3-form" novalidate>
+    <label class="v3-campo" data-solo-crear hidden>
+        <span>Nombre de usuario</span>
+        <input type="text" name="username" autocomplete="username" maxlength="32">
+    </label>
+    <label class="v3-campo">
+        <span>Correo electrónico</span>
+        <input type="email" name="email" autocomplete="email" placeholder="nombre@correo.es">
+    </label>
+    <label class="v3-campo">
+        <span>Contraseña</span>
+        <input type="password" name="password" autocomplete="current-password">
+    </label>
+    <div class="v3-ayuda-campo" data-solo-crear hidden>Mínimo 6 caracteres</div>
+    <div class="v3-error" data-error role="alert" hidden></div>
+    <button type="submit" class="v3-btn-principal" data-color="entrar" data-enviar>Entrar</button>
+    <div class="v3-pie-form">
+        <button type="button" class="v3-enlace-gris" data-accion="invitado">{{ 'Entrar como invitado' if en_pagina else 'Seguir como invitado' }}</button>
+        {% if not en_pagina %}<span class="v3-nota">Tu ruta se mantiene</span>{% endif %}
+    </div>
+</form>
+{% endmacro %}
+
+{% macro dialogo_mi_cuenta() %}
+<div class="v3-velo" id="v3-dlg-cuenta" hidden>
+    <div class="v3-dialogo" role="dialog" aria-modal="true" aria-labelledby="v3-dlg-cuenta-titulo">
+        <div class="v3-dialogo-cab">
+            <h2 id="v3-dlg-cuenta-titulo">Mi cuenta</h2>
+            <button type="button" class="v3-cerrar" data-accion="cerrar" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="v3-dialogo-sub">Rol: <span class="v3-insignia-rol" data-rol id="v3-mc-rol">registrado</span></div>
+        <form class="v3-form" data-form="datos" novalidate>
+            <label class="v3-campo"><span>Nombre de usuario</span><input type="text" name="username" autocomplete="username" maxlength="32"></label>
+            <label class="v3-campo"><span>Correo electrónico</span><input type="email" name="email" autocomplete="email"></label>
+            <div class="v3-error" data-error role="alert" hidden></div>
+            <div class="v3-ok" data-ok role="status" hidden></div>
+            <button type="submit" class="v3-btn-principal" data-enviar>Guardar cambios</button>
+        </form>
+        <hr class="v3-sep">
+        <form class="v3-form" data-form="password" novalidate>
+            <div class="v3-subtitulo">Cambiar contraseña</div>
+            <label class="v3-campo"><span>Contraseña actual</span><input type="password" name="password_actual" autocomplete="current-password"></label>
+            <label class="v3-campo"><span>Nueva contraseña</span><input type="password" name="password_nueva" autocomplete="new-password"></label>
+            <div class="v3-ayuda-campo">Mínimo 6 caracteres</div>
+            <div class="v3-error" data-error role="alert" hidden></div>
+            <div class="v3-ok" data-ok role="status" hidden></div>
+            <button type="submit" class="v3-btn-principal" data-enviar>Cambiar contraseña</button>
+        </form>
+    </div>
+</div>
+{% endmacro %}

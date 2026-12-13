@@ -1,0 +1,12 @@
+{% extends 'v3/base.html' %}
+{# /acceso — Fase 0: página mínima con el mismo formulario que el modal del Escritorio.
+   El diseño definitivo (muro de logotipos, Acceso.dc.html) llega en la fase 5. #}
+{% block titulo %}Acceso{% endblock %}
+{% block pagina %}acceso{% endblock %}
+{% block cuerpo %}
+<main class="v3-pagina">
+    <div class="v3-tarjeta v3-acceso-tarjeta" data-v3-acceso data-modo-acceso="pagina" aria-label="Acceso">
+        {{ formulario_acceso(en_pagina=True) }}
+    </div>
+</main>
+{% endblock %}

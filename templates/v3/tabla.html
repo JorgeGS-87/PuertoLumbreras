@@ -1,0 +1,20 @@
+{% extends 'v3/base.html' %}
+{# /tabla — Fase 0: página mínima. La tabla tipo QGIS (Tablas.dc.html) llega en la fase 6. #}
+{% block titulo %}Tablas de datos{% endblock %}
+{% block pagina %}tabla{% endblock %}
+{% block cuerpo %}
+<main class="v3-pagina">
+    <div class="v3-tarjeta">
+        <h1>Tablas de datos</h1>
+        <p>La tabla de atributos con mapa enlazado, selección y exportación llega en la fase 6.</p>
+        <dl>
+            <dt>Capa</dt><dd>{{ v3_params.capa or '—' }}</dd>
+            <dt>Filtro</dt><dd>{{ v3_params.filtro or '—' }}</dd>
+            <dt>Permiso</dt><dd>{{ 'Solo lectura' if v3_solo_lectura else 'Edición (administrador)' }}</dd>
+        </dl>
+        <div class="v3-acciones">
+            <a class="v3-boton primario" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
+        </div>
+    </div>
+</main>
+{% endblock %}

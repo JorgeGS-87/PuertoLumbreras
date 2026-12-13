@@ -493,3 +493,42 @@ anteriores.
 [VERIFICADO] 13/12/2026 con Playwright (instancia de prueba, puerto 5055): /v2 -> 302 a /v2.0 (sin sesión, a /login); /v2.0 como la v2.0 (botón "Cómo llegar", clics consecutivos fijan origen y destino, sin menú de clic derecho propio; 8/8); /v2.1 pruebas 1-4 y F (23/23 + 3/3); / (v1) sin cambios. Sin errores de consola en las cuatro. Con ui_minor=0 el HTML coincide con la etiqueta v2.0 salvo la etiqueta de versión y GEORUTA_UI_VERSION. Tests: 35 pasados (.venv).
 [PENDIENTE] Fallo previo (también en v1): route-manager.js y map-widgets.js consultan window._modoEvento, que nunca se asigna; el estado real está en window._activeMapClickMode. Corregir tras la reunión con el tutor.
 [NOTA]   Las etiquetas se publican con git push --follow-tags.
+
+========================================================================
+V3 - FASE 0 Y FASE 1 (13/12/2026)
+========================================================================
+[HECHO]  Fase 0 (paginas_bp.py): rutas nuevas /v3 (?capa=&sel=), /acceso
+         (?next=, ?tab=crear), /tabla (?capa=&filtro=) y /usuarios. Control de
+         rol en servidor:
+           /v3 y /tabla sin sesión -> se crea sesión de invitado (los enlaces
+           compartidos se abren directamente); /tabla en solo lectura salvo admin.
+           /usuarios sin sesión -> /acceso?next=/usuarios; invitado o registrado
+           -> 403 (página simple con "Volver al mapa"); admin -> 200.
+           ?next solo admite rutas internas (/...; se rechazan //, \ y URLs).
+         /, /v2.0 y /v2.1 sin tocar.
+[HECHO]  Fase 1: templates/v3/ (base, escritorio, acceso, tabla, usuarios, 403,
+         _cuenta) y static/v3/ (css/v3.css, js/v3-cuenta.js, js/v3-escritorio.js).
+         Cabecera (marca, En línea / Tiempo real, botón de cuenta) con banda de
+         4 px según el modo; menú de cuenta (sin sesión: Iniciar sesión / Crear
+         cuenta; con sesión: Mi cuenta, Administrar usuarios solo admin, Cerrar
+         sesión); modal de acceso (pestañas azul / índigo, errores del servidor
+         en la caja, "Seguir como invitado") conectado a /api/auth/entrar,
+         /registrar, /me y /salir; "Mi cuenta" con el estilo del modal
+         (/api/auth/actualizar y /cambiar-password); rail, menú lateral, panel
+         Ayuda (Tutorial, Documentación, Contacto, Créditos) como estructura,
+         buscador + Cómo llegar + chips, Home, capa compartida, zoom y rejilla
+         de 8 mapas base.
+[NOTA]   Reutiliza sin modificarlos map-config.js, layer-manager.js y sus
+         dependencias. No carga auth.js, alert.js ni ui-controls.js de la v1.
+[VERIFICADO] 13/12/2026: tests 57 pasados (.venv; 35 anteriores + 22 nuevos en
+         tests/test_v3_paginas.py). Playwright en instancia de prueba (puerto
+         5055): 35/35 comprobaciones en /v3, /acceso, /tabla, /usuarios y /v2.1,
+         sin errores de consola (salvo el 401 esperado del intento con
+         contraseña incorrecta). Sintaxis JS comprobada con Deno.
+[PENDIENTE] Los chips y la capa compartida solo cambian de estado (se conectan
+         en fases posteriores). No hay categoría "centros de salud" en los
+         puntos de interés (hay Restaurantes, Centros Escolares, Farmacias,
+         Gasolineras y Monumento). ?sel= se guarda pero se aplica en la Fase 6.
+         Logotipos oficiales (static/img/oficiales/v3/) aún sin usar.
+[PENDIENTE] Datos previos: algunos nombres de farmacias tienen la codificación
+         rota en los datos ("GARCÖA", "GàMEZ"). No se ha tocado static/data.

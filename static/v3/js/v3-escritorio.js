@@ -1,0 +1,270 @@
+/**
+ * v3-escritorio.js — Escritorio de la v3 (Fase 1: estructura).
+ *
+ * Adaptador sobre los módulos compartidos con v1/v2, sin modificarlos:
+ *   · map-config.js crea `map`, las capas base (`capasBase`) y los globales de ruta.
+ *     Aquí se retiran su control de capas y su zoom y se ponen los de la v3.
+ *   · layer-manager.js carga las vías y los puntos de interés (cargarEnMapa).
+ *
+ * Incluye: rail y panel lateral, menú desplegable (☰), buscador de direcciones y
+ * POIs, Cómo llegar (estructura), chips, Home, capa compartida (estado), zoom y
+ * rejilla de mapas base. Lo que llega en fases posteriores avisa de ello.
+ */
+(function () {
+    'use strict';
+    if (typeof map === 'undefined' || typeof L === 'undefined') return;
+
+    const $ = (sel, raiz) => (raiz || document).querySelector(sel);
+    const $$ = (sel, raiz) => Array.from((raiz || document).querySelectorAll(sel));
+    const aviso = (t, tipo) => window.v3Aviso?.(t, tipo);
+    const VISTA_INICIAL = { centro: [37.55980075138512, -1.8103973775466737], zoom: 15 };   // como resetView() de v1
+
+    const estado = window.v3Estado = { panel: null, chips: {}, compartida: false, rail: true, base: null };
+
+    // ── Mapa: controles propios ──────────────────────────────────────────────
+    if (typeof controlCapas !== 'undefined' && controlCapas) controlCapas.remove();
+    if (map.zoomControl) map.zoomControl.remove();
+    const refrescarMapa = () => setTimeout(() => map.invalidateSize(), 0);
+
+    $('#v3-zoom-mas').addEventListener('click', () => map.zoomIn());
+    $('#v3-zoom-menos').addEventListener('click', () => map.zoomOut());
+    $('#v3-home').addEventListener('click', () => map.setView(VISTA_INICIAL.centro, VISTA_INICIAL.zoom, { animate: true }));
+    // Los clics en los controles flotantes no deben llegar al mapa
+    $$('.v3-sobre-mapa').forEach(el => { L.DomEvent.disableClickPropagation(el); L.DomEvent.disableScrollPropagation(el); });
+
+    // ── Mapas base (los 8 de map-config.js) ──────────────────────────────────
+    const MUESTRAS = {     // colores de la maqueta para la miniatura
+        'OpenStreetMap': '#f2efe8', 'PNOA (IGN)': '#6b7a55', 'Mapa Topo. (IGN)': '#efe6cf', 'OpenTopoMap': '#dfe8c9',
+        'Topográfico (ESRI)': '#e9e4d6', 'Calles (ESRI)': '#f7f3ea', 'Satélite (ESRI)': '#4d5a40', 'CartoDB Voyager': '#f4f1ec',
+    };
+    const NOMBRES = { 'Mapa Topo. (IGN)': 'Topográfico IGN', 'Topográfico (ESRI)': 'Topo Esri', 'Calles (ESRI)': 'Calles Esri', 'Satélite (ESRI)': 'Satélite Esri' };
+    const bases = Object.entries(typeof capasBase !== 'undefined' ? capasBase : {}).map(([clave, capa]) => {
+        const limpio = clave.replace(/^[^\p{L}\p{N}]+/u, '').trim();      // sin el emoji inicial
+        return { clave, capa, nombre: NOMBRES[limpio] || limpio, muestra: MUESTRAS[limpio] || '#e7e5e0' };
+    });
+
+    function baseActual() { return bases.find(b => map.hasLayer(b.capa)) || null; }
+    function pintarBases() {
+        const actual = baseActual();
+        estado.base = actual ? actual.nombre : null;
+        $('#v3-base-mini-muestra').style.background = actual ? actual.muestra : '#6b7a55';
+        $('#v3-bases').innerHTML = bases.map((b, i) => `
+            <button type="button" class="v3-base" data-base="${i}" aria-pressed="${b === actual}">
+                <span class="v3-base-muestra" style="background:${b.muestra}"></span>
+                <span class="v3-base-nombre">${b.nombre}</span>
+            </button>`).join('');
+    }
+    function abrirBases(abrir) {
+        const panel = $('#v3-bases');
+        const ab = abrir === undefined ? panel.hidden : abrir;
+        panel.hidden = !ab;
+        $('#v3-base-mini').setAttribute('aria-expanded', String(ab));
+        if (ab) pintarBases();
+    }
+    $('#v3-base-mini').addEventListener('click', e => { e.stopPropagation(); abrirBases(); });
+    $('#v3-bases').addEventListener('click', e => {
+        const b = e.target.closest('[data-base]');
+        if (!b) return;
+        const elegida = bases[Number(b.dataset.base)];
+        bases.forEach(x => { if (x !== elegida && map.hasLayer(x.capa)) map.removeLayer(x.capa); });
+        if (typeof capaOffline !== 'undefined' && map.hasLayer(capaOffline)) map.removeLayer(capaOffline);
+        if (!map.hasLayer(elegida.capa)) elegida.capa.addTo(map);
+        elegida.capa.bringToBack?.();
+        pintarBases();
+        abrirBases(false);
+    });
+    // Solo las teselas cambian el mapa base (las vías añaden miles de capas al cargarse)
+    map.on('layeradd layerremove', e => { if (e.layer instanceof L.TileLayer) pintarBases(); });
+    pintarBases();
+
+    // ── Rail y panel lateral ─────────────────────────────────────────────────
+    const TITULOS = { ruta: 'Cómo llegar', capas: 'Capas', momento: 'Momento', historial: 'Historial', ayuda: 'Ayuda' };
+
+    function abrirPanel(id) {
+        estado.panel = id && estado.panel !== id ? id : null;
+        const panel = $('#v3-panel');
+        panel.hidden = !estado.panel;
+        if (estado.panel) {
+            $('#v3-panel-titulo').textContent = TITULOS[estado.panel];
+            $$('[data-seccion]', panel).forEach(s => { s.hidden = s.dataset.seccion !== estado.panel; });
+        }
+        $$('.v3-rail-btn[data-panel]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.panel === estado.panel)));
+        // Como en la maqueta: con Cómo llegar abierto, el buscador se oculta
+        $('#v3-buscador-zona').hidden = estado.panel === 'ruta';
+        abrirBases(false);
+        refrescarMapa();
+    }
+    window.v3AbrirPanel = abrirPanel;
+    $$('[data-panel]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); abrirPanel(b.dataset.panel); }));
+    $('[data-accion="cerrar-panel"]').addEventListener('click', () => abrirPanel(null));
+    $('[data-accion="preguntar"]').addEventListener('click', () => aviso('Preguntar a GeoRuta: próximamente'));
+
+    // ── Menú desplegable (☰) ─────────────────────────────────────────────────
+    function abrirMenu(abrir) {
+        $('#v3-menu-lateral').hidden = !abrir;
+        $('#v3-menu-velo').hidden = !abrir;
+        $$('[data-accion="menu"]').forEach(b => b.setAttribute('aria-expanded', String(abrir)));
+        if (abrir) $('#v3-menu-lateral [data-accion="cerrar-menu"]').focus();
+    }
+    $$('[data-accion="menu"]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); abrirMenu(true); }));
+    $('[data-accion="cerrar-menu"]').addEventListener('click', () => abrirMenu(false));
+    $('#v3-menu-velo').addEventListener('click', () => abrirMenu(false));
+    $('#v3-menu-lateral').addEventListener('click', e => {
+        const b = e.target.closest('[data-menu]');
+        if (b && b.dataset.menu === 'compartida') { abrirMenu(false); alternarCompartida(); }
+    });
+
+    function mostrarRail(ver) {
+        estado.rail = ver;
+        $('#v3-rail').hidden = !ver;
+        $('.v3-menu-en-buscador').hidden = ver;      // sin rail, el ☰ pasa al buscador
+        $('#v3-mostrar-rail').checked = ver;
+        try { localStorage.setItem('georuta.v3.rail', ver ? '1' : '0'); } catch (_) { /* sin almacenamiento */ }
+        refrescarMapa();
+    }
+    $('#v3-mostrar-rail').addEventListener('change', e => mostrarRail(e.target.checked));
+    try { mostrarRail(localStorage.getItem('georuta.v3.rail') !== '0'); } catch (_) { mostrarRail(true); }
+
+    // Elementos que llegan en fases posteriores
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-pendiente]');
+        if (b) aviso(b.dataset.pendiente);
+    });
+
+    // ── Chips de filtro (estado; el filtrado llega con el panel Capas) ──────
+    $$('.v3-chip').forEach(c => c.addEventListener('click', () => {
+        const on = c.getAttribute('aria-pressed') !== 'true';
+        c.setAttribute('aria-pressed', String(on));
+        estado.chips[c.dataset.chip] = on;
+        document.dispatchEvent(new CustomEvent('v3:chips', { detail: Object.assign({}, estado.chips) }));
+    }));
+
+    // ── Capa compartida (estado; la capa en sí llega en la fase 3) ──────────
+    function alternarCompartida() {
+        estado.compartida = !estado.compartida;
+        $('#v3-compartida').setAttribute('aria-pressed', String(estado.compartida));
+        aviso(estado.compartida ? 'Capa compartida de obstáculos activada' : 'Capa compartida de obstáculos desactivada');
+        document.dispatchEvent(new CustomEvent('v3:compartida', { detail: estado.compartida }));
+    }
+    $('#v3-compartida').addEventListener('click', alternarCompartida);
+
+    // ── Buscador: direcciones (portales) y puntos de interés ────────────────
+    const input = $('#v3-buscar'), lista = $('#v3-resultados');
+    const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+    const titulo = s => String(s || '').toLowerCase().replace(/(^|[\s(/-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+    const escapar = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const valido = v => v && v !== 'None' && v !== 'nan';
+    let items = [], activo = -1, temporizador = null, peticion = 0, marcaBusqueda = null;
+
+    function buscarPois(q) {
+        const geo = window.currentPuntosGeoJSON, nq = norm(q), out = [];
+        for (const f of (geo && geo.features) || []) {
+            const p = f.properties || {}, nombre = p.Nombre || p.nombre || p.name;
+            const c = f.geometry && f.geometry.coordinates;
+            if (!nombre || !c || !norm(nombre).includes(nq)) continue;
+            out.push({ titulo: titulo(nombre), detalle: p.tipo || p._capa || 'Punto de interés', lat: c[1], lon: c[0] });
+            if (out.length >= 5) break;
+        }
+        return out;
+    }
+    async function buscarDirecciones(q) {
+        try {
+            const r = await fetch('/api/buscar-portal?q=' + encodeURIComponent(q.replace(/,\s*/, ' ').trim()));
+            if (!r.ok) return [];
+            const d = await r.json(), vistos = new Set(), out = [];
+            for (const p of d.resultados || []) {
+                const via = [p.tipo_vial, p.nombre_via].filter(valido).join(' ');
+                const num = valido(p.numero) ? String(p.numero).replace(/\.0$/, '') : '';
+                const t = titulo(via) + (num ? `, ${num}` : '');
+                if (!t || vistos.has(t)) continue;
+                vistos.add(t);
+                out.push({ titulo: t, detalle: [p.cod_postal, titulo(p.municipio)].filter(valido).join(' · '), lat: p.lat, lon: p.lon });
+                if (out.length >= 8) break;
+            }
+            return out;
+        } catch (_) { return []; }
+    }
+    function cerrarLista() { lista.hidden = true; input.setAttribute('aria-expanded', 'false'); activo = -1; }
+    function pintarLista() {
+        lista.innerHTML = items.length
+            ? items.map((it, i) => `<button type="button" class="v3-resultado" role="option" data-i="${i}" aria-selected="${i === activo}">${escapar(it.titulo)}<small>${escapar(it.detalle)}</small></button>`).join('')
+            : '<div class="v3-resultado-vacio">Sin resultados. Prueba con «Calle, número» o el nombre de un lugar.</div>';
+        lista.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+    }
+    function elegir(i) {
+        const it = items[i];
+        if (!it) return;
+        cerrarLista();
+        input.value = it.titulo;
+        if (marcaBusqueda) map.removeLayer(marcaBusqueda);
+        marcaBusqueda = L.marker([it.lat, it.lon], {
+            icon: L.divIcon({ className: '', iconSize: [26, 32], iconAnchor: [13, 32],
+                html: '<svg width="26" height="32" viewBox="0 0 24 24" fill="#dc2626" aria-hidden="true"><path d="M12 22s-8-7-8-12a8 8 0 0 1 16 0c0 5-8 12-8 12z"/><circle cx="12" cy="10" r="3" fill="#fff"/></svg>' }),
+            title: it.titulo, keyboard: false,
+        }).addTo(map);
+        map.setView([it.lat, it.lon], Math.max(map.getZoom(), 18));
+    }
+    async function buscar() {
+        const q = input.value.trim(), id = ++peticion;
+        if (q.length < 2) { cerrarLista(); return; }
+        const res = buscarPois(q).concat(await buscarDirecciones(q));
+        if (id !== peticion) return;          // llegó otra pulsación mientras tanto
+        items = res; activo = res.length ? 0 : -1;
+        pintarLista();
+    }
+    input.addEventListener('input', () => { clearTimeout(temporizador); temporizador = setTimeout(buscar, 220); });
+    input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); if (!lista.hidden && activo >= 0) elegir(activo); else buscar(); return; }
+        if (e.key === 'Escape') {
+            if (!lista.hidden) cerrarLista();
+            else { input.value = ''; if (marcaBusqueda) { map.removeLayer(marcaBusqueda); marcaBusqueda = null; } }
+            return;
+        }
+        if (lista.hidden || !items.length) return;
+        if (e.key === 'ArrowDown') { activo = Math.min(items.length - 1, activo + 1); pintarLista(); e.preventDefault(); }
+        if (e.key === 'ArrowUp') { activo = Math.max(0, activo - 1); pintarLista(); e.preventDefault(); }
+    });
+    lista.addEventListener('mousedown', e => {
+        const el = e.target.closest('[data-i]');
+        if (el) { e.preventDefault(); elegir(Number(el.dataset.i)); }
+    });
+    $('#v3-buscar-btn').addEventListener('click', () => { input.focus(); buscar(); });
+    input.addEventListener('blur', () => setTimeout(cerrarLista, 150));
+
+    // ── Cierres comunes ──────────────────────────────────────────────────────
+    document.addEventListener('click', e => { if (!e.target.closest('.v3-bases-zona')) abrirBases(false); });
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        abrirMenu(false);
+        abrirBases(false);
+    });
+
+    // Administración visible solo para admin (el servidor también lo comprueba)
+    document.addEventListener('v3:sesion', e => {
+        $$('#v3-menu-lateral [data-solo-admin]').forEach(el => { el.hidden = e.detail.rol !== 'admin'; });
+    });
+
+    // ── Capas de datos (como v1) y parámetros ?capa=&sel= ───────────────────
+    if (typeof cargarEnMapa === 'function') {
+        cargarEnMapa('vias');
+        cargarEnMapa('puntos');
+    }
+    const params = (window.GEORUTA_V3 && window.GEORUTA_V3.params) || {};
+    estado.seleccionPendiente = params.sel || null;      // la selección se aplica con /tabla (fase 6)
+    if (params.capa === 'vias' || params.capa === 'puntos') {
+        const clave = params.capa === 'vias' ? 'currentViasGeoJSON' : 'currentPuntosGeoJSON';
+        let intentos = 0;
+        const t = setInterval(() => {
+            const geo = window[clave];
+            if (geo && geo.features && geo.features.length) {
+                clearInterval(t);
+                try { map.fitBounds(L.geoJSON(geo).getBounds(), { padding: [40, 40] }); } catch (_) { /* geometría vacía */ }
+            } else if (++intentos > 60) clearInterval(t);
+        }, 250);
+    } else if (params.capa) {
+        aviso(`Capa «${params.capa}» no disponible en el mapa`, 'warning');
+    }
+
+    console.info('[v3] Escritorio listo (fase 1)');
+})();

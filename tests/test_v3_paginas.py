@@ -1,0 +1,137 @@
+"""Control de rol en servidor de las páginas v3 (/v3, /acceso, /tabla, /usuarios)
+y comprobación de que las interfaces anteriores (/, /v2, /v2.0, /v2.1) no cambian."""
+import pytest
+
+
+@pytest.fixture()
+def client():
+    """Cliente nuevo por test: cada uno empieza sin sesión."""
+    from app import app
+    return app.test_client()
+
+
+def _con_rol(client, rol):
+    with client.session_transaction() as s:
+        s['autenticado'] = True
+        s['rol'] = rol
+        s['invitado'] = rol == 'invitado'
+        s['usuario'] = {'invitado': 'Invitado', 'registrado': 'ana', 'admin': 'admin'}[rol]
+        if rol != 'invitado':
+            s['email'] = f'{s["usuario"]}@ejemplo.es'
+
+
+def _rol_en_sesion(client):
+    with client.session_transaction() as s:
+        return s.get('autenticado'), s.get('rol')
+
+
+# ── /v3 ──────────────────────────────────────────────────────────────────────
+
+def test_v3_sin_sesion_crea_invitado(client):
+    r = client.get('/v3')
+    assert r.status_code == 200
+    assert _rol_en_sesion(client) == (True, 'invitado')
+    html = r.get_data(as_text=True)
+    assert 'id="v3-dlg-acceso"' in html and 'v3-escritorio.js' in html
+
+
+@pytest.mark.parametrize('rol', ['invitado', 'registrado', 'admin'])
+def test_v3_abre_con_cualquier_rol_y_no_cambia_la_sesion(client, rol):
+    _con_rol(client, rol)
+    assert client.get('/v3').status_code == 200
+    assert _rol_en_sesion(client) == (True, rol)
+
+
+def test_v3_pasa_capa_y_seleccion_al_cliente(client):
+    html = client.get('/v3?capa=vias&sel=12').get_data(as_text=True)
+    assert '"capa": "vias"' in html and '"sel": "12"' in html
+
+
+def test_v3_no_expone_datos_internos_de_la_sesion(client):
+    _con_rol(client, 'registrado')
+    with client.session_transaction() as s:
+        s['user_id'] = '507f1f77bcf86cd799439011'
+    html = client.get('/v3').get_data(as_text=True)
+    assert '507f1f77bcf86cd799439011' not in html
+
+
+# ── /acceso ──────────────────────────────────────────────────────────────────
+
+def test_acceso_abierta_sin_sesion(client):
+    r = client.get('/acceso')
+    assert r.status_code == 200
+    assert 'data-modo-acceso="pagina"' in r.get_data(as_text=True)
+
+
+@pytest.mark.parametrize('destino,esperado', [
+    ('/usuarios', '/usuarios'),
+    ('//evil.example/x', '/v3'),
+    ('https://evil.example/', '/v3'),
+    ('/\\evil.example', '/v3'),
+])
+def test_acceso_solo_redirige_a_rutas_internas(client, destino, esperado):
+    html = client.get('/acceso', query_string={'next': destino}).get_data(as_text=True)
+    assert f'"next": "{esperado}"' in html
+
+
+# ── /tabla ───────────────────────────────────────────────────────────────────
+
+def test_tabla_sin_sesion_crea_invitado_y_abre_en_solo_lectura(client):
+    r = client.get('/tabla?capa=vias&filtro=highway%3Dprimary')
+    assert r.status_code == 200
+    assert _rol_en_sesion(client) == (True, 'invitado')
+    html = r.get_data(as_text=True)
+    assert 'Solo lectura' in html and 'highway=primary' in html
+
+
+def test_tabla_registrado_solo_lectura(client):
+    _con_rol(client, 'registrado')
+    assert 'Solo lectura' in client.get('/tabla').get_data(as_text=True)
+
+
+def test_tabla_admin_puede_editar(client):
+    _con_rol(client, 'admin')
+    assert 'Edición (administrador)' in client.get('/tabla').get_data(as_text=True)
+
+
+# ── /usuarios ────────────────────────────────────────────────────────────────
+
+def test_usuarios_sin_sesion_redirige_a_acceso(client):
+    r = client.get('/usuarios')
+    assert r.status_code == 302
+    assert r.headers['Location'].endswith('/acceso?next=/usuarios')
+
+
+@pytest.mark.parametrize('rol', ['invitado', 'registrado'])
+def test_usuarios_sin_rol_admin_da_403_con_vuelta_al_mapa(client, rol):
+    _con_rol(client, rol)
+    r = client.get('/usuarios')
+    assert r.status_code == 403
+    html = r.get_data(as_text=True)
+    assert 'Volver al mapa' in html and 'href="/v3"' in html
+
+
+def test_usuarios_admin_200(client):
+    _con_rol(client, 'admin')
+    assert client.get('/usuarios').status_code == 200
+
+
+# ── Interfaces anteriores sin cambios ────────────────────────────────────────
+
+def test_v1_sin_sesion_sigue_yendo_a_login(client):
+    r = client.get('/', headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0)'})
+    assert r.status_code == 302 and r.headers['Location'].endswith('/login')
+
+
+def test_v2_sigue_redirigiendo_a_v2_0(client):
+    _con_rol(client, 'invitado')
+    r = client.get('/v2')
+    assert r.status_code == 302 and r.headers['Location'].endswith('/v2.0')
+
+
+@pytest.mark.parametrize('ruta,version', [('/v2.0', '2.0'), ('/v2.1', '2.1')])
+def test_v2x_siguen_igual(client, ruta, version):
+    assert client.get(ruta).status_code == 302          # sin sesión, a login como antes
+    _con_rol(client, 'invitado')
+    html = client.get(ruta).get_data(as_text=True)
+    assert f"GEORUTA_UI_VERSION = '{version}'" in html or f"GEORUTA_UI_VERSION = '{version}" in html and 'v3/' not in html

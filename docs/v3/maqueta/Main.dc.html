@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>GeoRuta v3 — escritorio</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#121417}a:hover{color:#000}
+.rail-btn:hover{background:#24272c}
+.hov:hover{background:#f0f0ed}
+input:focus,select:focus{outline:2px solid #121417;outline-offset:-1px}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 820px; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #121417; background: #f4f4f2">
+
+<!-- Cabecera -->
+<header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #121417; color: #ffffff; position: relative; z-index: 30; ">
+<div style="width: 30px; height: 30px; border-radius: 8px; background: {{ accBg }}; display: flex; align-items: center; justify-content: center">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
+</div>
+<div style="font-weight: 700; font-size: 16px">GeoRuta <span style="font-weight: 400; color: #a3a3a3">· Puerto Lumbreras</span></div>
+<div style="flex: 1"></div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #dcfce7"><span style="width: 8px; height: 8px; border-radius: 50%; background: #4ade80"></span>En línea</div>
+<div style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #dbeafe"><span style="width: 8px; height: 8px; border-radius: 50%; background: #60a5fa"></span>Tiempo real</div>
+<div style="position: relative">
+<button type="button" onClick="{{ toggleUser }}" aria-label="Cuenta" style="display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 6px; border: 1px solid rgba(255,255,255,.3); border-radius: 18px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: #ffffff; cursor: pointer">
+<span style="width: 26px; height: 26px; border-radius: 50%; background: {{ accBg }}; color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">{{ inicial }}</span>{{ nombre }}
+</button>
+<sc-if value="{{ userOpen }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; right: 0; top: 44px; width: 220px; background: #fff; color: #121417; border: 1px solid #e7e5e0; border-radius: 12px; box-shadow: 0 12px 32px rgba(15,23,42,.16); padding: 6px">
+<sc-if value="{{ sinSesion }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ abrirEntrar }}" class="hov" style="display: block; width: 100%; text-align: left; padding: 10px 12px; border: none; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; font-weight: 700; color: #121417; cursor: pointer">Iniciar sesión</button>
+<button type="button" onClick="{{ abrirCrear }}" class="hov" style="display: block; width: 100%; text-align: left; padding: 10px 12px; border: none; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; color: #121417; cursor: pointer">Crear cuenta</button>
+</sc-if>
+<sc-if value="{{ conSesion }}" hint-placeholder-val="{{ false }}">
+<button type="button" class="hov" style="display: block; width: 100%; text-align: left; padding: 10px 12px; border: none; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; color: #121417; cursor: pointer">Mi cuenta</button>
+<sc-if value="{{ esAdmin }}" hint-placeholder-val="{{ false }}">
+<button type="button" class="hov" style="display: block; width: 100%; text-align: left; padding: 10px 12px; border: none; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; color: #121417; cursor: pointer">Administrar usuarios</button>
+</sc-if>
+<button type="button" onClick="{{ salir }}" class="hov" style="display: block; width: 100%; text-align: left; padding: 10px 12px; border: none; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; color: #b91c1c; cursor: pointer">Cerrar sesión</button>
+</sc-if>
+</div>
+</sc-if>
+</div>
+</header>
+<div aria-hidden="true" style="height: 4px; flex-shrink: 0; background: {{ accBg }}"></div>
+
+<div style="flex: 1; display: flex; min-height: 0">
+
+<!-- Barra de iconos -->
+<sc-if value="{{ railVisible }}" hint-placeholder-val="{{ true }}">
+<nav aria-label="Secciones" style="width: 72px; flex-shrink: 0; background: #0b0c0e; display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 4px">
+<button type="button" class="rail-btn" onClick="{{ abrirMenu }}" aria-label="Menú" style="width: 60px; height: 44px; border: none; border-radius: 10px; background: transparent; color: #ffffff; cursor: pointer; display: flex; align-items: center; justify-content: center; margin-bottom: 6px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<button type="button" onClick="{{ goPreguntar }}" aria-label="Preguntar a GeoRuta" style="width: 64px; padding: 6px 0 8px; border: none; background: transparent; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; font-family: inherit; color: #ffffff; margin-bottom: 6px">
+<span style="{{ askIconStyle }}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="11" r="6"/><path d="M14.5 15.5L20 21"/><path d="M18 2.5v4M16 4.5h4"/></svg></span>
+<span style="font-size: 11px; font-weight: 600; line-height: 1.15; text-align: center">Preguntar<br>a GeoRuta</span>
+</button>
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+<button type="button" class="rail-btn" onClick="{{ t.pick }}" aria-label="{{ t.label }}" style="{{ t.style }}">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<sc-if value="{{ t.iCapas }}" hint-placeholder-val="{{ false }}"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></sc-if>
+<sc-if value="{{ t.iMomento }}" hint-placeholder-val="{{ false }}"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></sc-if>
+<sc-if value="{{ t.iHist }}" hint-placeholder-val="{{ false }}"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 8v4l3 2"/></sc-if>
+</svg>
+<span style="font-size: 11px; font-weight: 500">{{ t.label }}</span>
+</button>
+</sc-for>
+<div style="flex: 1"></div>
+<button type="button" class="rail-btn" onClick="{{ goAyuda }}" aria-label="Ayuda" style="{{ ayudaStyle }}">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.7-2.5 2-2.5 4M12 17h.01"/></svg>
+<span style="font-size: 11px; font-weight: 500">Ayuda</span>
+</button>
+<button type="button" disabled title="Aplicación móvil: próximamente" aria-label="Aplicación móvil, próximamente" style="width: 60px; padding: 8px 0; border: none; border-top: 1px solid #24272c; background: transparent; color: #6b6b6b; display: flex; flex-direction: column; align-items: center; gap: 4px; font-family: inherit; cursor: default; margin-top: 4px">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>
+<span style="font-size: 10px; font-weight: 500; line-height: 1.2; text-align: center">App<br>pronto</span>
+</button>
+</nav>
+</sc-if>
+
+<!-- Panel (se abre y se cierra) -->
+<sc-if value="{{ panelAbierto }}" hint-placeholder-val="{{ true }}">
+<aside style="width: 380px; flex-shrink: 0; background: #ffffff; border-right: 1px solid #e7e5e0; display: flex; flex-direction: column; min-height: 0; box-shadow: 2px 0 8px rgba(15,23,42,.06); z-index: 5">
+
+<!-- CÓMO LLEGAR (estilo Google Maps) -->
+<sc-if value="{{ isRuta }}" hint-placeholder-val="{{ true }}">
+<div style="background: #ffffff; padding: 12px 14px 14px; border-bottom: 1px solid #e7e5e0">
+<div style="display: flex; align-items: center; gap: 4px; margin-bottom: 12px">
+<sc-for list="{{ modos }}" as="m" hint-placeholder-count="3">
+<button type="button" onClick="{{ m.pick }}" aria-label="{{ m.label }}" title="{{ m.label }}" style="{{ m.style }}">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<sc-if value="{{ m.iCoche }}" hint-placeholder-val="{{ false }}"><path d="M5 13l1.6-4.8A2 2 0 0 1 8.5 7h7a2 2 0 0 1 1.9 1.2L19 13"/><rect x="3" y="13" width="18" height="5" rx="1.5"/><circle cx="7.5" cy="18.5" r="1.5"/><circle cx="16.5" cy="18.5" r="1.5"/></sc-if>
+<sc-if value="{{ m.iCamion }}" hint-placeholder-val="{{ false }}"><rect x="2" y="6" width="12" height="10" rx="1"/><path d="M14 9h4l3 3v4h-7"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></sc-if>
+<sc-if value="{{ m.iPie }}" hint-placeholder-val="{{ false }}"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M8 12l2-4 4 1 2 3 3 1M10 8l-1 5 3 2"/></sc-if>
+</svg>
+</button>
+</sc-for>
+<sc-if value="{{ noPie }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ toggleEmerg }}" aria-pressed="{{ emerg }}" title="Vehículo de emergencia" style="{{ emergStyle }}">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18v-6a5 5 0 0 1 10 0v6"/><path d="M5 21h14v-3H5zM12 3v2M4.2 6.2l1.4 1.4M19.8 6.2l-1.4 1.4"/></svg>
+Emergencia
+</button>
+</sc-if>
+<div style="flex: 1"></div>
+<button type="button" onClick="{{ abrirCompartir }}" aria-label="Compartir ruta" title="Compartir" class="hov" style="width: 36px; height: 36px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #121417; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg></button>
+<button type="button" onClick="{{ cerrarPanel }}" aria-label="Cerrar Cómo llegar" class="hov" style="width: 36px; height: 36px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #57534e; font-size: 18px">✕</button>
+</div>
+<div style="display: flex; gap: 10px; align-items: center">
+<div style="width: 14px; display: flex; flex-direction: column; align-items: center; gap: 3px">
+<span style="width: 10px; height: 10px; border-radius: 50%; border: 2px solid #475569; box-sizing: border-box"></span>
+<span style="width: 2px; height: 3px; background: #94a3b8"></span><span style="width: 2px; height: 3px; background: #94a3b8"></span><span style="width: 2px; height: 3px; background: #94a3b8"></span>
+<svg width="14" height="16" viewBox="0 0 24 24" fill="#dc2626" aria-hidden="true"><path d="M12 22s-8-7-8-12a8 8 0 0 1 16 0c0 5-8 12-8 12z"/><circle cx="12" cy="10" r="3" fill="#fff"/></svg>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+<label><span style="position: absolute; left: -9999px">Origen</span><input type="text" value="Calle San Francisco, 50" placeholder="Elige el punto de partida o haz clic en el mapa" style="width: 100%; box-sizing: border-box; height: 38px; padding: 0 12px; border: 1px solid #d4d4d0; border-radius: 8px; font: inherit; font-size: 14px; color: #121417"></label>
+<label><span style="position: absolute; left: -9999px">Destino</span><input type="text" value="Calle Cruz, 10" placeholder="Elige el destino" style="width: 100%; box-sizing: border-box; height: 38px; padding: 0 12px; border: 1px solid #d4d4d0; border-radius: 8px; font: inherit; font-size: 14px; color: #121417"></label>
+</div>
+<button type="button" class="hov" aria-label="Invertir origen y destino" style="width: 36px; height: 36px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #57534e; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M21 16l-4 4-4-4"/></svg></button>
+</div>
+</div>
+<div style="padding: 10px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border-bottom: 1px solid #e7e5e0">
+<label><span style="position: absolute; left: -9999px">Hora</span>
+<select onChange="{{ cambiarSalida }}" style="height: 34px; border: none; border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px; font-weight: 600; color: #121417; background: #f0f0ed; cursor: pointer">
+<option value="ahora">Salir ahora</option><option value="salir">Salir a las</option><option value="llegar">Llegar a las</option>
+</select></label>
+<sc-if value="{{ conHora }}" hint-placeholder-val="{{ false }}">
+<input type="time" value="08:30" aria-label="Hora" style="height: 34px; border: 1px solid #d4d4d0; border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px">
+<input type="date" value="2026-12-14" aria-label="Fecha" style="height: 34px; border: 1px solid #d4d4d0; border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px">
+</sc-if>
+<div style="flex: 1"></div>
+<sc-if value="{{ emerg }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ toggleOpciones }}" style="height: 34px; border: none; background: none; font: inherit; font-size: 14px; font-weight: 600; color: #121417; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">Opciones</button>
+<sc-if value="{{ opcionesAbiertas }}" hint-placeholder-val="{{ false }}">
+<div style="width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 6px 2px; font-size: 13px; color: #3f3f46">
+<label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" defaultChecked="{{ true }}" style="accent-color: #121417">Respetar la velocidad máxima</label>
+<label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" defaultChecked="{{ true }}" style="accent-color: #121417">Respetar los giros prohibidos</label>
+<label style="display: flex; gap: 8px; align-items: center"><input type="checkbox" defaultChecked="{{ true }}" style="accent-color: #121417">Respetar el sentido de circulación</label>
+</div>
+</sc-if>
+</sc-if>
+</div>
+<div style="flex: 1; overflow-y: auto">
+<sc-if value="{{ verLista }}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{ rutas }}" as="r" hint-placeholder-count="2">
+<div style="{{ r.style }}">
+<button type="button" onClick="{{ r.pick }}" style="display: flex; gap: 12px; width: 100%; text-align: left; border: none; background: transparent; padding: 0; font: inherit; color: #121417; cursor: pointer">
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 15px">por <strong>{{ r.via }}</strong></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px">
+<sc-for list="{{ r.chips }}" as="c" hint-placeholder-count="1"><span style="{{ c.style }}">{{ c.texto }}</span></sc-for>
+</div>
+</div>
+<div style="text-align: right; flex-shrink: 0">
+<div style="font-size: 17px; font-weight: 700; color: {{ r.colorTiempo }}">{{ r.tiempo }}</div>
+<div style="font-size: 13px; color: #57534e">{{ r.km }}</div>
+</div>
+</button>
+<sc-if value="{{ r.sel }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ verDetalles }}" style="margin-top: 10px; height: 32px; padding: 0 14px; border: 1px solid #121417; border-radius: 16px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: #121417; cursor: pointer">Detalles</button>
+</sc-if>
+</div>
+</sc-for>
+</sc-if>
+<sc-if value="{{ verDetalle }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 12px 14px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid #e7e5e0">
+<button type="button" onClick="{{ volverLista }}" aria-label="Volver a las rutas" class="hov" style="width: 34px; height: 34px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #121417; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 15px">por <strong>{{ det.via }}</strong></div>
+<div style="font-size: 13px; color: #57534e">{{ det.tiempo }} · {{ det.km }}</div>
+</div>
+</div>
+<div style="padding: 12px 14px 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #57534e">Incidencias</div>
+<sc-for list="{{ det.incid }}" as="i" hint-placeholder-count="2">
+<div style="display: flex; gap: 10px; align-items: flex-start; margin: 0 14px 8px; padding: 10px 12px; border-radius: 10px; background: {{ i.fondo }}">
+<span style="width: 10px; height: 10px; margin-top: 4px; border-radius: 2px; background: {{ i.color }}; flex-shrink: 0"></span>
+<div style="flex: 1; font-size: 13px"><strong>{{ i.titulo }}</strong><div style="color: #57534e">{{ i.lugar }}</div></div>
+<span style="font-size: 13px; font-weight: 700; color: {{ i.color }}; white-space: nowrap">{{ i.efecto }}</span>
+</div>
+</sc-for>
+<div style="margin: 0 14px; padding: 8px 12px; display: flex; justify-content: space-between; font-size: 13px; border-top: 1px dashed #d4d4d0"><span>Penalización total</span><strong>{{ det.total }}</strong></div>
+<div style="padding: 14px 14px 4px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #57534e">Indicaciones</div>
+<sc-for list="{{ det.pasos }}" as="t" hint-placeholder-count="4">
+<div style="display: flex; gap: 12px; padding: 10px 14px; border-bottom: 1px solid #f0f0ed">
+<span style="width: 24px; height: 24px; border-radius: 50%; background: #f0f0ed; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0">{{ t.n }}</span>
+<div style="flex: 1; font-size: 14px">{{ t.texto }}</div>
+<span style="font-size: 13px; color: #57534e; white-space: nowrap">{{ t.m }}</span>
+</div>
+</sc-for>
+</sc-if>
+</div>
+<div style="padding: 12px 14px; border-top: 1px solid #e7e5e0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button type="button" onClick="{{ toggleObs }}" aria-pressed="{{ obsMode }}" style="{{ obsBtnStyle }}">Obstáculos</button>
+<button type="button" onClick="{{ toggleEv }}" aria-pressed="{{ evMode }}" style="{{ evBtnStyle }}">Evento</button>
+</div>
+</sc-if>
+
+<!-- Otras secciones -->
+<sc-if value="{{ noRuta }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; padding: 14px 16px; border-bottom: 1px solid #e7e5e0">
+<h1 style="margin: 0; flex: 1; font-size: 18px; font-weight: 700; color: #121417">{{ titulo }}</h1>
+<button type="button" onClick="{{ cerrarPanel }}" aria-label="Cerrar panel" class="hov" style="width: 36px; height: 36px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #57534e; font-size: 18px">✕</button>
+</div>
+<div style="flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+
+<sc-if value="{{ isPreguntar }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{ chat }}" as="m" hint-placeholder-count="3">
+<div style="{{ m.style }}">{{ m.texto }}</div>
+<sc-if value="{{ m.accion }}" hint-placeholder-val="{{ false }}">
+<div style="border: 1px solid #e7e5e0; border-radius: 12px; padding: 12px; background: #fff">
+<div style="font-size: 13px; color: #57534e">Ruta propuesta · Camión · Emergencia</div>
+<div style="font-size: 15px; margin: 4px 0 2px"><strong>Centro de Salud</strong> → <strong>Calle Cruz, 10</strong></div>
+<div style="font-size: 13px; color: #57534e">Evita el tramo cortado de Calle Caño</div>
+<div style="display: flex; gap: 8px; margin-top: 10px">
+<button type="button" onClick="{{ abrirRuta }}" style="height: 34px; padding: 0 14px; border: none; border-radius: 17px; background: #121417; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Ver ruta</button>
+<button type="button" class="hov" style="height: 34px; padding: 0 14px; border: 1px solid #d4d4d0; border-radius: 17px; background: #fff; font: inherit; font-size: 13px; cursor: pointer">Detalles</button>
+</div>
+</div>
+</sc-if>
+</sc-for>
+<div style="display: flex; flex-wrap: wrap; gap: 6px">
+<sc-for list="{{ sugerencias }}" as="sg" hint-placeholder-count="3">
+<button type="button" class="hov" style="padding: 7px 12px; border: 1px solid #d4d4d0; border-radius: 16px; background: #fff; font: inherit; font-size: 13px; color: #121417; cursor: pointer; text-align: left">{{ sg }}</button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ isCapas }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ capas }}" as="c" hint-placeholder-count="4">
+<div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #e7e5e0; border-radius: 10px">
+<input type="checkbox" defaultChecked="{{ c.on }}" aria-label="Mostrar {{ c.nombre }}" style="width: 16px; height: 16px; accent-color: #121417">
+<span style="width: 12px; height: 12px; border-radius: 3px; background: {{ c.color }}"></span>
+<span style="flex: 1; font-size: 14px; font-weight: 600">{{ c.nombre }}</span>
+<button type="button" class="hov" style="height: 30px; padding: 0 10px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; cursor: pointer">Tabla</button>
+</div>
+</sc-for>
+<sc-if value="{{ esAdmin }}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px">
+<button type="button" class="hov" style="height: 36px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; cursor: pointer">Cargar vías</button>
+<button type="button" class="hov" style="height: 36px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; cursor: pointer">Configurar campos</button>
+<button type="button" class="hov" style="height: 36px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; cursor: pointer">Colocar POI</button>
+</div>
+</sc-if>
+<div style="font-size: 12px; font-weight: 600; color: #57534e; margin-top: 6px">Leyenda</div>
+<sc-for list="{{ leyenda }}" as="l" hint-placeholder-count="5">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 13px"><span style="width: 28px; height: {{ l.grosor }}; border-radius: 2px; background: {{ l.color }}"></span>{{ l.nombre }}</div>
+</sc-for>
+</sc-if>
+
+<sc-if value="{{ isMomento }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 8px; align-items: flex-end">
+<label style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3f3f46">Fecha<input type="date" value="{{ fecha }}" style="height: 38px; border: 1px solid #d4d4d0; border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px; font-weight: 400"></label>
+<label style="width: 110px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3f3f46">Hora<input type="time" value="{{ hora }}" style="height: 38px; border: 1px solid #d4d4d0; border-radius: 8px; padding: 0 8px; font: inherit; font-size: 14px; font-weight: 400"></label>
+</div>
+<button type="button" onClick="{{ usarAhora }}" class="hov" style="height: 36px; border: 1px solid #d4d4d0; border-radius: 18px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #121417; cursor: pointer">Usar fecha y hora actual</button>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+<button type="button" style="height: 40px; border: none; border-radius: 8px; background: #121417; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Activar</button>
+<button type="button" class="hov" style="height: 40px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; cursor: pointer">Desactivar</button>
+</div>
+<sc-for list="{{ categorias }}" as="k" hint-placeholder-count="4">
+<div style="display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; border: 1px solid #e7e5e0; border-radius: 10px; font-size: 13px">
+<strong>{{ k.nombre }}</strong><span style="color: #57534e; text-align: right">{{ k.horario }}</span>
+</div>
+</sc-for>
+<sc-if value="{{ esAdmin }}" hint-placeholder-val="{{ false }}">
+<button type="button" class="hov" style="height: 38px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 14px; cursor: pointer">Editar calendario</button>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{ isHistorial }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ historial }}" as="h" hint-placeholder-count="3">
+<button type="button" class="hov" style="display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid #e7e5e0; border-radius: 10px; background: #fff; font: inherit; cursor: pointer">
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 14px; color: #121417"><span style="width: 9px; height: 9px; border-radius: 50%; border: 2px solid #475569; box-sizing: border-box; flex-shrink: 0"></span>{{ h.origen }}</div>
+<div style="display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #121417"><span style="width: 9px; height: 9px; border-radius: 50%; background: #dc2626; flex-shrink: 0"></span>{{ h.destino }}</div>
+</div>
+<span style="font-size: 12px; color: #57534e; text-align: right">{{ h.meta }}</span>
+</button>
+</sc-for>
+</sc-if>
+
+<sc-if value="{{ isAyuda }}" hint-placeholder-val="{{ false }}">
+<button type="button" style="height: 40px; border: none; border-radius: 8px; background: #121417; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">Empezar tutorial</button>
+<sc-for list="{{ ayuda }}" as="a" hint-placeholder-count="3">
+<button type="button" class="hov" style="display: block; width: 100%; text-align: left; padding: 12px; border: 1px solid #e7e5e0; border-radius: 10px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: #121417; cursor: pointer">{{ a }}</button>
+</sc-for>
+</sc-if>
+
+</div>
+<sc-if value="{{ isPreguntar }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 12px 14px; border-top: 1px solid #e7e5e0">
+<label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; border: 1px solid #d4d4d0; border-radius: 22px; background: #fff">
+<span style="position: absolute; left: -9999px">Pregunta</span>
+<input type="text" placeholder="Pregunta sobre rutas, calles u obstáculos" style="flex: 1; border: none; font: inherit; font-size: 14px; outline: none; background: transparent; color: #121417">
+<button type="button" aria-label="Enviar pregunta" style="width: 34px; height: 34px; border: none; border-radius: 50%; background: {{ acc }}; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+</label>
+<div style="font-size: 11px; color: #57534e; margin-top: 6px; text-align: center">Las respuestas pueden contener errores. Comprueba la ruta en el mapa.</div>
+</div>
+</sc-if>
+</sc-if>
+</aside>
+</sc-if>
+
+<!-- Mapa -->
+<main style="flex: 1; position: relative; min-width: 0; background: #f2efe8; overflow: hidden">
+<svg width="100%" height="100%" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position: absolute; inset: 0">
+<rect width="1000" height="800" fill="#f2efe8"/>
+<path d="M0 300 C 250 260, 520 360, 1000 250 L1000 330 C 560 430, 260 330, 0 380 Z" fill="#e6dcc6"/>
+<g stroke="#ffffff" stroke-width="14" fill="none" stroke-linecap="round"><path d="M420 0 L520 800"/><path d="M0 520 L1000 470"/><path d="M180 0 L260 800"/><path d="M760 0 L700 800"/><path d="M0 140 L1000 120"/><path d="M0 680 L1000 650"/></g>
+<g stroke="#fde68a" stroke-width="18" fill="none" stroke-linecap="round"><path d="M560 0 C 540 300, 620 500, 600 800"/></g>
+<g stroke="#ffffff" stroke-width="6" fill="none"><path d="M260 220 L760 200"/><path d="M300 600 L720 580"/><path d="M340 0 L380 800"/><path d="M640 0 L650 800"/></g>
+<path d="M462 600 L412 590 L400 480 L430 360 L520 290 L606 210" stroke="{{ altColor }}" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M462 600 L474 520 L560 512 L580 420 L590 300 L606 210" stroke="{{ mainBorde }}" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="{{ pathSel }}" stroke="{{ bordeRuta }}" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="{{ pathSel }}" stroke="#2563eb" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="462" cy="600" r="9" fill="#fff" stroke="#475569" stroke-width="4"/>
+<path d="M606 214 c-9 -12 -14 -19 -14 -26 a14 14 0 0 1 28 0 c0 7 -5 14 -14 26z" fill="#dc2626"/><circle cx="606" cy="188" r="5" fill="#fff"/>
+</svg>
+
+<!-- Buscador + Cómo llegar: siempre visible, fuera de la barra lateral -->
+<sc-if value="{{ buscadorVisible }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 16px; top: 16px; right: 80px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<div style="width: 400px; max-width: 100%; display: flex; align-items: center; height: 48px; background: #fff; border-radius: 24px; box-shadow: 0 2px 6px rgba(15,23,42,.2); padding: 0 6px 0 18px; gap: 6px">
+<sc-if value="{{ railOculta }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ abrirMenu }}" class="hov" aria-label="Menú" style="width: 38px; height: 38px; margin-left: -12px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #121417; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></sc-if>
+<label style="flex: 1; display: flex"><span style="position: absolute; left: -9999px">Buscar en el mapa</span><input type="text" placeholder="Buscar en Puerto Lumbreras" style="flex: 1; border: none; font: inherit; font-size: 15px; color: #121417; outline: none; background: transparent"></label>
+<button type="button" class="hov" aria-label="Buscar" style="width: 38px; height: 38px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #57534e; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+<span style="width: 1px; height: 26px; background: #e7e5e0"></span>
+<button type="button" onClick="{{ abrirRuta }}" class="hov" aria-label="Cómo llegar" title="Cómo llegar" style="width: 38px; height: 38px; border: none; border-radius: 50%; background: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center">
+<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.2" y="4.2" width="15.6" height="15.6" rx="2.5" transform="rotate(45 12 12)" fill="#2563eb"/><path d="M9 15.5v-3a1.5 1.5 0 0 1 1.5-1.5H15M13 9l2 2-2 2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+</div>
+<sc-for list="{{ chips }}" as="c" hint-placeholder-count="5">
+<button type="button" onClick="{{ c.pick }}" aria-pressed="{{ c.on }}" style="{{ c.style }}"><span style="width: 10px; height: 10px; border-radius: 50%; background: {{ c.color }}"></span>{{ c.label }}</button>
+</sc-for>
+</div>
+</sc-if>
+
+<!-- MODO OBSTÁCULOS -->
+<sc-if value="{{ obsMode }}" hint-placeholder-val="{{ false }}">
+<div onClick="{{ clicMapaObs }}" aria-hidden="true" style="position: absolute; inset: 0; cursor: crosshair"></div>
+<div style="position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: #c2410c; color: #fff; border-radius: 24px; padding: 6px 6px 6px 16px; font-size: 14px; font-weight: 600; box-shadow: 0 4px 14px rgba(194,65,12,.35); z-index: 3">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="6" rx="1"/><path d="M6 7l4 6M12 7l4 6M5 13v7M19 13v7"/></svg>
+Haz clic en una vía para colocar una barrera
+<button type="button" onClick="{{ toggleObs }}" style="height: 32px; padding: 0 14px; border: none; border-radius: 16px; background: #fff; color: #c2410c; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer">Terminar</button>
+</div>
+</sc-if>
+<sc-for list="{{ obsMarcas }}" as="o" hint-placeholder-count="2">
+<div title="{{ o.id }}" style="position: absolute; left: {{ o.x }}; top: {{ o.y }}; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 6px; background: {{ o.color }}; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; pointer-events: none">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M3 9h18v6H3zM7 9l4 6M13 9l4 6"/></svg>
+</div>
+</sc-for>
+<sc-if value="{{ pendiente }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: 52%; top: 44%; transform: translate(-50%, -50%); width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 4px solid #ea580c; box-shadow: 0 0 0 6px rgba(234,88,12,.25); pointer-events: none"></div>
+<div role="dialog" aria-label="Nueva barrera" style="position: absolute; left: calc(52% + 22px); top: calc(44% - 40px); width: 300px; background: #fff; border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.25); padding: 14px; z-index: 4">
+<div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px">
+<strong style="flex: 1; font-size: 15px">Nueva barrera</strong>
+<span style="font-size: 12px; color: #57534e">Calle Mayor</span>
+</div>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3f3f46; margin-bottom: 10px">ID (opcional)
+<input type="text" placeholder="p. ej. OBS-03" style="height: 36px; border: 1px solid #d4d4d0; border-radius: 8px; padding: 0 10px; font: inherit; font-size: 14px; font-weight: 400">
+</label>
+<div role="radiogroup" aria-label="Nivel" style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{ niveles }}" as="n" hint-placeholder-count="3">
+<button type="button" role="radio" aria-checked="{{ n.sel }}" onClick="{{ n.pick }}" style="{{ n.style }}">
+<span style="width: 14px; height: 14px; border-radius: 4px; background: {{ n.color }}; flex-shrink: 0"></span>
+<span style="flex: 1; text-align: left"><strong>{{ n.nombre }}</strong> · +{{ n.n }}</span>
+<span style="font-size: 12px; color: #57534e">{{ n.efecto }}</span>
+</button>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px">
+<button type="button" onClick="{{ cancelarObs }}" class="hov" style="height: 36px; padding: 0 14px; border: 1px solid #d4d4d0; border-radius: 18px; background: #fff; font: inherit; font-size: 14px; cursor: pointer">Cancelar</button>
+<button type="button" onClick="{{ colocarObs }}" style="height: 36px; padding: 0 16px; border: none; border-radius: 18px; background: #c2410c; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer">Colocar</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ obsMode }}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; right: 76px; top: 72px; width: 300px; max-height: calc(100% - 180px); display: flex; flex-direction: column; background: #fff; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.18); overflow: hidden; z-index: 3">
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #e7e5e0">
+<strong style="flex: 1; font-size: 15px">{{ obsTitulo }}</strong>
+<span style="min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; background: {{ accBg }}; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ obsCount }}</span>
+</div>
+
+<div style="flex: 1; overflow-y: auto; padding: 4px 0">
+<sc-for list="{{ obsLista }}" as="o" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #f0f0ed">
+<span style="width: 12px; height: 12px; border-radius: 3px; background: {{ o.color }}; flex-shrink: 0"></span>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 14px; font-weight: 600">{{ o.id }}</div>
+<div style="font-size: 12px; color: #57534e">{{ o.calle }} · {{ o.nivel }}</div>
+</div>
+<button type="button" class="hov" aria-label="Mover {{ o.id }}" title="Mover" style="width: 30px; height: 30px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #57534e"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></button>
+<button type="button" onClick="{{ o.borrar }}" class="hov" aria-label="Eliminar {{ o.id }}" title="Eliminar" style="width: 30px; height: 30px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #b91c1c"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; gap: 6px; padding: 10px 14px; border-top: 1px solid #e7e5e0">
+<button type="button" class="hov" style="flex: 1; height: 32px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; cursor: pointer">Importar</button>
+<button type="button" class="hov" style="flex: 1; height: 32px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; cursor: pointer">Exportar</button>
+<button type="button" onClick="{{ limpiarObs }}" class="hov" style="flex: 1; height: 32px; border: 1px solid #fecaca; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; color: #b91c1c; cursor: pointer">Limpiar</button>
+</div>
+</div>
+</sc-if>
+
+<!-- MODO EVENTOS -->
+<sc-for list="{{ evPoligonos }}" as="pg" hint-placeholder-count="1"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"><polygon points="{{ pg.pts }}" fill="#15803d" fill-opacity=".22" stroke="#15803d" stroke-width=".3"/></svg></sc-for>
+<sc-if value="{{ dibujando }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none"><polyline points="{{ verticesPts }}" fill="#15803d" fill-opacity=".12" stroke="#15803d" stroke-width=".35" stroke-dasharray="1 .6"/></svg></sc-if>
+<sc-for list="{{ vertices }}" as="v" hint-placeholder-count="0"><div style="position: absolute; left: {{ v.x }}%; top: {{ v.y }}%; transform: translate(-50%, -50%); width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #15803d; pointer-events: none"></div></sc-for>
+<sc-if value="{{ evMode }}" hint-placeholder-val="{{ false }}">
+<div onClick="{{ clicMapaEv }}" onContextMenu="{{ ctxEv }}" aria-hidden="true" style="position: absolute; inset: 0; cursor: crosshair"></div>
+<div style="position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: #15803d; color: #fff; border-radius: 24px; padding: 6px 6px 6px 16px; font-size: 14px; font-weight: 600; box-shadow: 0 4px 14px rgba(21,128,61,.35); z-index: 3; white-space: nowrap">
+{{ evAviso }}
+<sc-if value="{{ puedeCerrar }}" hint-placeholder-val="{{ false }}"><button type="button" onClick="{{ cerrarZona }}" style="height: 32px; padding: 0 14px; border: 1px solid rgba(255,255,255,.7); border-radius: 16px; background: transparent; color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer">Cerrar zona</button></sc-if>
+<button type="button" onClick="{{ toggleEv }}" style="height: 32px; padding: 0 14px; border: none; border-radius: 16px; background: #fff; color: #15803d; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer">Terminar</button>
+</div>
+<div style="position: absolute; right: 76px; top: 72px; width: 300px; display: flex; flex-direction: column; background: #fff; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.18); overflow: hidden; z-index: 3">
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #e7e5e0">
+<strong style="flex: 1; font-size: 15px">Eventos</strong>
+<span style="min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; background: #15803d; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ evCount }}</span>
+</div>
+<sc-for list="{{ evLista }}" as="e" hint-placeholder-count="1">
+<div style="display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-bottom: 1px solid #f0f0ed">
+<span style="width: 12px; height: 12px; border-radius: 3px; background: {{ e.color }}; flex-shrink: 0"></span>
+<div style="flex: 1; min-width: 0"><div style="font-size: 14px; font-weight: 600">{{ e.nombre }}</div><div style="font-size: 12px; color: #57534e">{{ e.cuando }} · {{ e.nivel }}</div></div>
+<button type="button" onClick="{{ e.borrar }}" class="hov" aria-label="Eliminar {{ e.nombre }}" title="Eliminar" style="width: 30px; height: 30px; border: none; border-radius: 50%; background: #fff; cursor: pointer; color: #b91c1c"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+</div>
+</sc-for>
+<div style="display: flex; gap: 6px; padding: 10px 14px">
+<button type="button" class="hov" style="flex: 1; height: 32px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; cursor: pointer">Importar</button>
+<button type="button" class="hov" style="flex: 1; height: 32px; border: 1px solid #e7e5e0; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; cursor: pointer">Exportar</button>
+<button type="button" onClick="{{ limpiarEv }}" class="hov" style="flex: 1; height: 32px; border: 1px solid #fecaca; border-radius: 8px; background: #fff; font: inherit; font-size: 12px; color: #b91c1c; cursor: pointer">Limpiar</button>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ evFormAbierto }}" hint-placeholder-val="{{ false }}">
+<div role="dialog" aria-label="Nuevo evento" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 340px; background: #fff; border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.25); padding: 16px; z-index: 5; display: flex; flex-direction: column; gap: 10px">
+<strong style="font-size: 16px">Nuevo evento</strong>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3f3f46">Nombre<input type="text" placeholder="p. ej. Cabalgata de Reyes" style="height: 36px; border: 1px solid #d4d4d0; border-radius: 8px; padding: 0 10px; font: inherit; font-size: 14px; font-weight: 400"></label>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3f3f46">Fecha<input type="date" value="2026-12-14" style="height: 36px; border: 1px solid #d4d4d0; border-radius: 8px; padding: 0 6px; font: inherit; font-size: 13px; font-weight: 400"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3f3f46">Hora<input type="time" value="10:00" style="height: 36px; border: 1px solid #d4d4d0; border-radius: 8px; padding: 0 6px; font: inherit; font-size: 13px; font-weight: 400"></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3f3f46">Horas<input type="number" min="0.5" step="0.5" value="2" style="height: 36px; border: 1px solid #d4d4d0; border-radius: 8px; padding: 0 6px; font: inherit; font-size: 13px; font-weight: 400"></label>
+</div>
+<div role="radiogroup" aria-label="Nivel" style="display: flex; flex-direction: column; gap: 6px">
+<sc-for list="{{ nivelesEv }}" as="n" hint-placeholder-count="3">
+<button type="button" role="radio" aria-checked="{{ n.sel }}" onClick="{{ n.pick }}" style="{{ n.style }}">
+<span style="width: 14px; height: 14px; border-radius: 4px; background: {{ n.color }}; flex-shrink: 0"></span>
+<span style="flex: 1; text-align: left"><strong>{{ n.nombre }}</strong> · +{{ n.n }}</span>
+<span style="font-size: 12px; color: #57534e">{{ n.efecto }}</span>
+</button>
+</sc-for>
+</div>
+<div style="display: flex; justify-content: flex-end; gap: 8px">
+<button type="button" onClick="{{ cancelarEv }}" class="hov" style="height: 36px; padding: 0 14px; border: 1px solid #d4d4d0; border-radius: 18px; background: #fff; font: inherit; font-size: 14px; cursor: pointer">Cancelar</button>
+<button type="button" onClick="{{ crearEv }}" style="height: 36px; padding: 0 16px; border: none; border-radius: 18px; background: #15803d; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer">Crear evento</button>
+</div>
+</div>
+</sc-if>
+
+<!-- Controles del mapa -->
+<div style="position: absolute; right: 16px; top: 16px; display: flex; flex-direction: column; gap: 8px; align-items: flex-end">
+<button type="button" class="hov" aria-label="Vista inicial" title="Vista inicial" style="width: 44px; height: 44px; border: none; border-radius: 10px; background: #fff; cursor: pointer; color: #121417; box-shadow: 0 2px 6px rgba(15,23,42,.2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9H3z"/></svg></button>
+<button type="button" onClick="{{ toggleCompartida }}" aria-pressed="{{ compartida }}" aria-label="Capa de obstáculos compartida" title="Capa de obstáculos compartida" style="{{ compartidaStyle }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="6" rx="1"/><path d="M6 7l4 6M12 7l4 6M5 13v7M19 13v7"/></svg></button>
+</div>
+<div style="position: absolute; right: 16px; bottom: 32px; display: flex; flex-direction: column; background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 6px rgba(15,23,42,.2)">
+<button type="button" class="hov" aria-label="Acercar" style="width: 44px; height: 44px; border: none; border-bottom: 1px solid #e7e5e0; background: #fff; font-size: 20px; color: #121417; cursor: pointer">+</button>
+<button type="button" class="hov" aria-label="Alejar" style="width: 44px; height: 44px; border: none; background: #fff; font-size: 20px; color: #121417; cursor: pointer">−</button>
+</div>
+<div style="position: absolute; left: 16px; bottom: 24px; display: flex; align-items: flex-end; gap: 10px">
+<button type="button" onClick="{{ toggleBase }}" aria-label="Cambiar mapa base" style="width: 72px; height: 72px; padding: 0; border: 2px solid #fff; border-radius: 10px; overflow: hidden; cursor: pointer; box-shadow: 0 2px 6px rgba(15,23,42,.3); position: relative; background: #5b6b4f">
+<svg width="72" height="72" viewBox="0 0 72 72" aria-hidden="true" style="display: block"><rect width="72" height="72" fill="#6b7a55"/><path d="M0 40 C 20 30, 40 50, 72 36 L72 46 C 40 60, 20 40, 0 50 Z" fill="#c9b98f"/><path d="M10 0 L30 72 M50 0 L44 72 M0 20 L72 16" stroke="#e8e1cf" stroke-width="3"/></svg>
+<span style="position: absolute; left: 0; right: 0; bottom: 0; padding: 3px 0; font-size: 11px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55)">Capas</span>
+</button>
+<sc-if value="{{ baseOpen }}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 10px; background: #fff; border-radius: 12px; box-shadow: 0 12px 32px rgba(15,23,42,.2); width: 380px">
+<sc-for list="{{ bases }}" as="b" hint-placeholder-count="8">
+<button type="button" onClick="{{ b.pick }}" style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: none; background: none; font: inherit; cursor: pointer">
+<span style="width: 72px; height: 48px; border-radius: 8px; background: {{ b.fondo }}; box-sizing: border-box; border: {{ b.radio }}"></span>
+<span style="font-size: 11px; color: #121417; text-align: center; line-height: 1.2">{{ b.nombre }}</span>
+</button>
+</sc-for>
+</div>
+</sc-if>
+</div>
+<div style="position: absolute; right: 0; bottom: 0; font-size: 11px; color: #3f3f46; background: rgba(255,255,255,.85); padding: 2px 8px">Leaflet · {{ atribucion }}</div>
+</main>
+</div>
+<sc-if value="{{ menuAbierto }}" hint-placeholder-val="{{ false }}">
+<div onClick="{{ cerrarMenu }}" style="position: fixed; inset: 0; background: rgba(18,20,23,.35); z-index: 40"></div>
+<nav aria-label="Menú" style="position: fixed; left: 0; top: 0; bottom: 0; width: 320px; background: #fff; z-index: 41; box-shadow: 4px 0 24px rgba(0,0,0,.2); overflow-y: auto; font-size: 14px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid #e7e5e0">
+<div style="width: 28px; height: 28px; border-radius: 7px; background: {{ accBg }}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg></div>
+<strong style="flex: 1; font-size: 16px">GeoRuta</strong>
+<button type="button" onClick="{{ cerrarMenu }}" aria-label="Cerrar menú" class="hov" style="width: 34px; height: 34px; border: none; border-radius: 50%; background: #fff; cursor: pointer; font-size: 18px; color: #57534e">✕</button>
+</div>
+<label style="display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #e7e5e0; cursor: pointer">
+<span style="flex: 1">Mostrar barra lateral</span>
+<input type="checkbox" checked="{{ railVisible }}" onChange="{{ toggleRail }}" style="width: 18px; height: 18px; accent-color: #121417">
+</label>
+<sc-for list="{{ menu }}" as="g" hint-placeholder-count="4">
+<div style="padding: 6px 0; border-bottom: 1px solid #e7e5e0">
+<sc-for list="{{ g.items }}" as="it" hint-placeholder-count="3">
+<button type="button" class="hov" style="display: block; width: 100%; text-align: left; padding: 9px 16px; border: none; background: #fff; font: inherit; font-size: 14px; color: #121417; cursor: pointer">{{ it }}</button>
+</sc-for>
+</div>
+</sc-for>
+</nav>
+</sc-if>
+<sc-if value="{{ loginAbierto }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; background: rgba(18,20,23,.45); display: flex; align-items: center; justify-content: center; z-index: 50">
+<div role="dialog" aria-label="Acceso" style="width: 420px; max-width: calc(100% - 32px); background: #fff; border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.3); overflow: hidden">
+<div style="display: flex; align-items: center; gap: 8px; padding: 14px 14px 0 18px">
+<div role="tablist" style="flex: 1; display: flex; gap: 4px; padding: 4px; background: #f4f4f2; border-radius: 12px">
+<sc-for list="{{ loginTabs }}" as="lt" hint-placeholder-count="2">
+<button type="button" role="tab" onClick="{{ lt.pick }}" style="{{ lt.style }}">{{ lt.label }}</button>
+</sc-for>
+</div>
+<button type="button" onClick="{{ cerrarLogin }}" aria-label="Cerrar" class="hov" style="width: 36px; height: 36px; border: none; border-radius: 50%; background: #fff; cursor: pointer; font-size: 18px; color: #57534e">✕</button>
+</div>
+<div style="padding: 14px 18px 0; font-size: 14px; color: #57534e">{{ loginSub }}</div>
+<div style="padding: 18px; display: flex; flex-direction: column; gap: 14px">
+<sc-if value="{{ esCrear }}" hint-placeholder-val="{{ false }}">
+<label><span style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px">Nombre de usuario</span><input type="text" autocomplete="username" style="width: 100%; box-sizing: border-box; height: 42px; padding: 0 12px; border: 1px solid #d4d4d0; border-radius: 8px; font: inherit; font-size: 14px; color: #121417"></label>
+</sc-if>
+<label><span style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px">Correo electrónico</span><input type="email" autocomplete="email" placeholder="nombre@correo.es" style="width: 100%; box-sizing: border-box; height: 42px; padding: 0 12px; border: 1px solid #d4d4d0; border-radius: 8px; font: inherit; font-size: 14px; color: #121417"></label>
+<label><span style="display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px">Contraseña</span><input type="password" style="width: 100%; box-sizing: border-box; height: 42px; padding: 0 12px; border: 1px solid #d4d4d0; border-radius: 8px; font: inherit; font-size: 14px; color: #121417"></label>
+<sc-if value="{{ esCrear }}" hint-placeholder-val="{{ false }}">
+<div style="font-size: 12px; color: #57534e; margin-top: -8px">Mínimo 6 caracteres</div>
+</sc-if>
+<button type="button" onClick="{{ entrar }}" style="{{ entrarStyle }}">{{ textoEntrar }}</button>
+<div style="display: flex; align-items: center; justify-content: space-between; font-size: 13px">
+<button type="button" onClick="{{ cerrarLogin }}" style="border: none; background: none; padding: 0; font: inherit; color: #3f3f46; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">Seguir como invitado</button>
+<span style="color: #78716c">Tu ruta se mantiene</span>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ avisoSesion }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #121417; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25); z-index: 60">{{ avisoTexto }}</div>
+</sc-if>
+<sc-if value="{{ compartirAbierto }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; inset: 0; background: rgba(18,20,23,.45); display: flex; align-items: center; justify-content: center; z-index: 50">
+<div role="dialog" aria-label="Compartir ruta" style="width: 460px; max-width: calc(100% - 32px); background: #fff; border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.3); overflow: hidden">
+<div style="display: flex; align-items: center; padding: 16px 18px 8px">
+<h2 style="margin: 0; flex: 1; font-size: 18px; font-weight: 700">Compartir ruta</h2>
+<button type="button" onClick="{{ cerrarCompartir }}" aria-label="Cerrar" class="hov" style="width: 36px; height: 36px; border: none; border-radius: 50%; background: #fff; cursor: pointer; font-size: 18px; color: #57534e">✕</button>
+</div>
+<div role="tablist" style="display: flex; gap: 4px; padding: 0 18px; border-bottom: 1px solid #e7e5e0">
+<sc-for list="{{ shareTabs }}" as="st" hint-placeholder-count="3">
+<button type="button" role="tab" onClick="{{ st.pick }}" style="{{ st.style }}">{{ st.label }}</button>
+</sc-for>
+</div>
+<div style="padding: 18px; min-height: 190px">
+<sc-if value="{{ shEnlace }}" hint-placeholder-val="{{ true }}">
+<div style="font-size: 13px; color: #57534e; margin-bottom: 8px">Calle San Francisco, 50 → Calle Cruz, 10</div>
+<div style="display: flex; gap: 8px">
+<label style="flex: 1"><span style="position: absolute; left: -9999px">Enlace</span><input type="text" readonly value="http://localhost:5000/v2.2?o=37.55838,-1.81129&amp;d=37.56300,-1.81037&amp;v=turismo" style="width: 100%; box-sizing: border-box; height: 40px; padding: 0 10px; border: 1px solid #d4d4d0; border-radius: 8px; font: inherit; font-size: 13px; color: #121417; background: #f8f8f6"></label>
+<button type="button" onClick="{{ copiar }}" style="height: 40px; padding: 0 16px; border: none; border-radius: 8px; background: #121417; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ textoCopiar }}</button>
+</div>
+</sc-if>
+<sc-if value="{{ shDisp }}" hint-placeholder-val="{{ false }}">
+<sc-for list="{{ dispositivos }}" as="d" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #f0f0ed">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#121417" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg>
+<div style="flex: 1"><div style="font-size: 14px; font-weight: 600">{{ d.nombre }}</div><div style="font-size: 12px; color: #57534e">{{ d.estado }}</div></div>
+<button type="button" onClick="{{ d.enviar }}" style="{{ d.style }}">{{ d.boton }}</button>
+</div>
+</sc-for>
+</sc-if>
+<sc-if value="{{ shQr }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; gap: 18px; align-items: center">
+<div role="img" aria-label="Código QR de la ruta" style="display: grid; grid-template-columns: repeat(21, 7px); padding: 10px; background: #fff; border: 1px solid #e7e5e0; border-radius: 8px">
+<sc-for list="{{ qr }}" as="q" hint-placeholder-count="441"><span style="width: 7px; height: 7px; background: {{ q }}"></span></sc-for>
+</div>
+<div style="font-size: 14px; line-height: 1.5">Escanéalo con el móvil para abrir la ruta.</div>
+</div>
+</sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"sesion":{"editor":"enum","options":["sin sesión","usuario","admin"],"default":"sin sesión"},"$preview":{"width":1440,"height":900}}'>
+const BASES = [
+  ['OpenStreetMap', '© OpenStreetMap', '#f2efe8'], ['PNOA (IGN)', '© IGN España', '#6b7a55'], ['Topográfico IGN', '© IGN España — MTN', '#efe6cf'],
+  ['OpenTopoMap', '© OpenTopoMap', '#dfe8c9'], ['Topo Esri', '© Esri', '#e9e4d6'], ['Calles Esri', '© Esri', '#f7f3ea'],
+  ['Satélite Esri', '© Esri, Maxar', '#4d5a40'], ['CartoDB Voyager', '© OpenStreetMap © CARTO', '#f4f1ec']
+];
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { compList: [{ id: 'COMP-01', calle: 'Avenida de Andalucía', n: 3, x: '62%', y: '70%' }], ev: false, verts: [], evForm: false, evNivel: 1, evList: [{ nombre: 'Mercado semanal', cuando: '14/12 · 9:00 · 4 h', n: 2, pts: '56,52 66,50 68,60 58,62' }], pendiente: false, nivel: 2, obsN: 3, obsList: [
+      { id: 'OBS-01', calle: 'Calle Caño', n: 3, x: '44%', y: '30%' },
+      { id: 'OBS-02', calle: 'Calle Mayor', n: 2, x: '36%', y: '60%' }
+    ], menu: false, rail: true, chips: {}, ruta: 0, detalle: false, compartir: false, shTab: 'enlace', copiado: false, enviado: false, panel: 'ruta', veh: 'coche', emerg: false, salida: 'ahora', opciones: false, obs: false, compartida: false, userOpen: false, login: null, sesionLocal: null, aviso: null, baseOpen: false, base: 0, fecha: '2026-12-14', hora: '08:30' };
+  }
+  renderVals() {
+    const s = this.state, ses = s.sesionLocal ?? this.props.sesion ?? 'sin sesión';
+    const acc = s.ev ? '#15803d' : (s.obs ? '#c2410c' : '#2563eb');
+    const accBg = acc;
+    const railStyle = (on) => 'width: 60px; padding: 8px 0; border: none; border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; font-family: inherit; ' + (on ? 'background: #24272c; color: #ffffff; box-shadow: inset 3px 0 0 ' + acc : 'background: transparent; color: #a3a3a3');
+    const ir = (id) => () => this.setState({ panel: s.panel === id ? null : id, userOpen: false, baseOpen: false });
+    const tabs = [['capas', 'Capas'], ['momento', 'Momento'], ['historial', 'Historial']].map(([id, label]) => ({
+      label, style: railStyle(s.panel === id), pick: ir(id),
+      iCapas: id === 'capas', iMomento: id === 'momento', iHist: id === 'historial'
+    }));
+    const modoStyle = (on) => 'display: flex; align-items: center; justify-content: center; width: 48px; height: 40px; padding: 0; border: none; border-radius: 20px; font: inherit; cursor: pointer; ' + (on ? 'background: ' + accBg + '; color: #ffffff' : 'background: transparent; color: #52525b');
+    const modos = [['coche', 'Turismo', 'Turismo'], ['camion', 'Camión', 'Camión'], ['pie', 'A pie', 'A pie']].map(([id, label, t]) => ({
+      label, tiempo: t, iCoche: id === 'coche', iCamion: id === 'camion', iPie: id === 'pie', style: modoStyle(s.veh === id), pick: () => this.setState(id === 'pie' ? { veh: id, emerg: false, opciones: false } : { veh: id })
+    }));
+    const titulos = { preguntar: 'Preguntar a GeoRuta', capas: 'Capas', momento: 'Momento', historial: 'Historial', ayuda: 'Ayuda' };
+    const pad = (n) => String(n).padStart(2, '0');
+    const RUTAS = [
+      { via: 'Calle San Francisco', tiempo: '1 min 16 s', km: '0,65 km', total: '+18 s',
+        path: 'M462 600 L474 520 L560 512 L580 420 L590 300 L606 210',
+        chips: [['Más rápida', 'ok'], ['1 evento', 'ev']],
+        incid: [
+          { titulo: 'Evento · ocupación alta', lugar: 'Colegio · Calle Mayor · 8-9 h', efecto: '+18 s', color: '#0f766e', fondo: '#f0fdfa' },
+          { titulo: 'Tramo cortado (nivel 3)', lugar: 'Calle Caño', efecto: 'Evitado', color: '#c2410c', fondo: '#fff7ed' }
+        ],
+        pasos: [['Sal hacia el norte por Calle San Francisco', '180 m'], ['Continúa por Calle San Francisco', '260 m'], ['Gira a la derecha en Calle Cruz', '150 m'], ['Llegas a Calle Cruz, 10', '60 m']] },
+      { via: 'Calle Mayor', tiempo: '1 min 40 s', km: '0,72 km', total: '+24 s',
+        path: 'M462 600 L412 590 L400 480 L430 360 L520 290 L606 210',
+        chips: [['1 obstáculo', 'obs']],
+        incid: [
+          { titulo: 'Obstáculo nivel 2', lugar: 'Calle Mayor', efecto: '+24 s', color: '#c2410c', fondo: '#fff7ed' }
+        ],
+        pasos: [['Sal hacia el oeste', '90 m'], ['Gira a la derecha en Calle Mayor', '330 m'], ['Continúa recto', '220 m'], ['Llegas a Calle Cruz, 10', '80 m']] }
+    ];
+    const chipStyle = { ok: 'background: #dcfce7; color: #166534', ev: 'background: #ccfbf1; color: #115e59', obs: 'background: #ffedd5; color: #9a3412' };
+    const sel = RUTAS[s.ruta];
+    const rutas = RUTAS.map((r, i) => ({
+      via: r.via, tiempo: r.tiempo, km: r.km, sel: i === s.ruta,
+      colorTiempo: i === 0 ? '#15803d' : '#121417',
+      chips: r.chips.map(([t, k]) => ({ texto: t, style: 'font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 6px; ' + chipStyle[k] })),
+      style: 'padding: 14px 16px; border-bottom: 1px solid #e7e5e0; ' + (i === s.ruta ? 'border-left: 4px solid #2563eb; background: #fafaf8' : 'border-left: 4px solid transparent; background: #ffffff'),
+      pick: () => this.setState({ ruta: i })
+    }));
+    const QR = [];
+    for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+      const f = (cx, cy) => x >= cx && x < cx + 7 && y >= cy && y < cy + 7;
+      let on;
+      if (f(0, 0) || f(14, 0) || f(0, 14)) {
+        const cx = x < 7 ? 0 : 14, cy = y < 7 ? 0 : 14, dx = x - (x < 7 ? 0 : 14), dy = y - (y < 7 ? 0 : 14);
+        on = dx === 0 || dx === 6 || dy === 0 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4);
+      } else on = ((x * 7 + y * 13 + x * y) % 5) < 2;
+      QR.push(on ? '#121417' : '#ffffff');
+    }
+    const shTab = (id, label) => ({ label, pick: () => this.setState({ shTab: id }),
+      style: 'height: 40px; padding: 0 12px; border: none; background: none; font: inherit; font-size: 14px; cursor: pointer; ' + (s.shTab === id ? 'font-weight: 700; color: #121417; box-shadow: inset 0 -3px 0 ' + acc : 'font-weight: 500; color: #57534e') });
+    const CHIPS = [['salud', 'Centros de salud', '#dc2626'], ['colegios', 'Colegios', '#7c3aed'], ['farmacias', 'Farmacias', '#16a34a'], ['obstaculos', 'Obstáculos', '#ea580c'], ['eventos', 'Eventos', '#0d9488']];
+    const chips = CHIPS.map(([id, label, color]) => { const on = !!s.chips[id]; return { label, color, on,
+      style: 'display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 17px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 4px rgba(15,23,42,.18); ' + (on ? 'border: none; background: #121417; color: #ffffff' : 'border: none; background: #ffffff; color: #121417'),
+      pick: () => this.setState({ chips: Object.assign({}, s.chips, { [id]: !on }) }) }; });
+    const menu = [
+      { items: ['Tablas de datos', 'Capa compartida'] },
+      { items: ['Compartir ruta', 'Imprimir o exportar a PDF', 'Añadir obstáculo', 'Crear evento'] }
+    ].concat(ses === 'admin' ? [{ items: ['Cargar vías', 'Configurar campos', 'Editar calendario', 'Usuarios'] }] : [])
+     .concat([{ items: ['Documentación', 'Contacto', 'Créditos'] }]);
+    const NIV = { 1: ['Precaución', '#eab308', '×1,5 tiempo'], 2: ['Peligro', '#ea580c', '×3 tiempo'], 3: ['Bloqueado', '#dc2626', 'Tramo cortado'] };
+    const niveles = [1, 2, 3].map((n) => ({ n, nombre: NIV[n][0], color: NIV[n][1], efecto: NIV[n][2], sel: s.nivel === n,
+      pick: () => this.setState({ nivel: n }),
+      style: 'display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 9px; font: inherit; font-size: 13px; color: #121417; cursor: pointer; ' + (s.nivel === n ? 'border: 2px solid ' + NIV[n][1] + '; background: #fffaf5' : 'border: 2px solid #e7e5e0; background: #fff') }));
+        const clave = s.compartida ? 'compList' : 'obsList';
+    const lista = s[clave];
+    const RUTA_V = [[30, 40], [42, 34], [47, 46], [36, 52], [28, 48]];
+    const nivelesEv = [1, 2, 3].map((n) => ({ n, nombre: NIV[n][0], color: NIV[n][1], efecto: NIV[n][2],
+      sel: s.evNivel === n, pick: () => this.setState({ evNivel: n }),
+      style: 'display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 9px; font: inherit; font-size: 13px; color: #121417; cursor: pointer; ' + (s.evNivel === n ? 'border: 2px solid #15803d; background: #f0fdf4' : 'border: 2px solid #e7e5e0; background: #fff') }));
+    const nv = s.verts.length;
+    return {
+      acc, accBg, nivelesEv,
+      evMode: s.ev, toggleEv: () => this.setState({ ev: !s.ev, obs: false, pendiente: false, verts: [], evForm: false }),
+      evBtnStyle: 'height: 38px; border-radius: 19px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ' + (s.ev ? 'border: none; background: #15803d; color: #ffffff' : 'border: 1px solid #86efac; background: #ffffff; color: #15803d'),
+      clicMapaEv: () => !s.evForm && nv < RUTA_V.length && this.setState({ verts: s.verts.concat([RUTA_V[nv]]) }),
+      vertices: s.verts.map(([x, y]) => ({ x, y })),
+      verticesPts: s.verts.map((v) => v.join(',')).join(' ') + (nv ? ' ' + s.verts[0].join(',') : ''),
+      dibujando: nv > 0,
+      puedeCerrar: nv >= 3 && !s.evForm,
+      evAviso: nv === 0 ? 'Haz clic para marcar la zona del evento' : (nv < 3 ? 'Sigue marcando vértices (' + nv + ')' : 'Clic derecho o «Cerrar zona» para terminar'),
+      cerrarZona: () => this.setState({ evForm: true }),
+      ctxEv: (e) => { e.preventDefault(); if (nv >= 3) this.setState({ evForm: true }); },
+      evFormAbierto: s.evForm,
+      cancelarEv: () => this.setState({ evForm: false, verts: [] }),
+      crearEv: () => this.setState({ evForm: false, verts: [], evList: s.evList.concat([{ nombre: 'Nuevo evento', cuando: '14/12 · 10:00 · 2 h', n: s.evNivel, pts: s.verts.map((v) => v.join(',')).join(' ') }]) }),
+      evPoligonos: s.evList.map((e) => ({ pts: e.pts })),
+      evCount: s.evList.length,
+      evLista: s.evList.map((e, i) => ({ nombre: e.nombre, cuando: e.cuando, nivel: NIV[e.n][0], color: NIV[e.n][1], borrar: () => this.setState({ evList: s.evList.filter((_, j) => j !== i) }) })),
+      limpiarEv: () => this.setState({ evList: [] }),
+      niveles, pendiente: s.pendiente && s.obs,
+      obsTitulo: s.compartida ? 'Capa compartida' : 'Mis obstáculos',
+      obsCount: lista.length,
+      obsLista: lista.map((o, i) => ({ id: o.id, calle: o.calle, nivel: NIV[o.n][0], color: NIV[o.n][1],
+        borrar: () => this.setState({ [clave]: lista.filter((_, j) => j !== i) }) })),
+      obsMarcas: lista.map((o) => ({ id: o.id, x: o.x, y: o.y, color: NIV[o.n][1] })),
+      clicMapaObs: () => this.setState({ pendiente: true }),
+      cancelarObs: () => this.setState({ pendiente: false }),
+      colocarObs: () => this.setState({ pendiente: false, obsN: s.obsN + 1, [clave]: lista.concat([{ id: (s.compartida ? 'COMP-0' : 'OBS-0') + s.obsN, calle: 'Calle Mayor', n: s.nivel, x: '52%', y: '44%' }]) }),
+      limpiarObs: () => this.setState({ [clave]: [] }),
+      isPreguntar: s.panel === 'preguntar', goPreguntar: ir('preguntar'),
+      askIconStyle: 'width: 48px; height: 40px; border-radius: 12px; display: flex; align-items: center; justify-content: center; box-sizing: border-box; ' + (s.panel === 'preguntar' ? 'background: ' + acc + '; color: #ffffff' : 'border: 2px solid ' + acc + '; color: #ffffff; background: rgba(255,255,255,.06)'),
+      chat: [
+        { texto: '¿Cómo llego con un camión de bomberos desde el centro de salud a la Calle Cruz?', accion: false, style: 'align-self: flex-end; max-width: 85%; padding: 10px 12px; border-radius: 14px 14px 4px 14px; background: #f0f0ed; font-size: 14px' },
+        { texto: 'Te propongo esta ruta en modo emergencia para camión. Evita la Calle Caño, que tiene un tramo cortado.', accion: true, style: 'max-width: 92%; font-size: 14px; line-height: 1.5' }
+      ],
+      sugerencias: ['¿Qué calles están cortadas?', 'Ruta más rápida al colegio más cercano', '¿Qué eventos hay hoy?'],
+      chips, menu,
+      menuAbierto: s.menu, abrirMenu: () => this.setState({ menu: true, userOpen: false, baseOpen: false }), cerrarMenu: () => this.setState({ menu: false }),
+      railVisible: s.rail, railOculta: !s.rail, toggleRail: () => this.setState({ rail: !s.rail }),
+      rutas, verLista: !s.detalle, verDetalle: s.detalle,
+      det: { via: sel.via, tiempo: sel.tiempo, km: sel.km, total: sel.total, incid: sel.incid, pasos: sel.pasos.map(([texto, m], i) => ({ n: i + 1, texto, m })) },
+      verDetalles: () => this.setState({ detalle: true }), volverLista: () => this.setState({ detalle: false }),
+      pathSel: sel.path, altColor: s.ruta === 0 ? '#9ca3af' : 'transparent', mainBorde: s.ruta === 1 ? '#9ca3af' : 'transparent',
+      compartirAbierto: s.compartir, abrirCompartir: () => this.setState({ compartir: true, copiado: false, enviado: false }), cerrarCompartir: () => this.setState({ compartir: false }),
+      shareTabs: [shTab('enlace', 'Copiar enlace'), shTab('disp', 'Enviar a un dispositivo'), shTab('qr', 'Código QR')],
+      shEnlace: s.shTab === 'enlace', shDisp: s.shTab === 'disp', shQr: s.shTab === 'qr',
+      copiar: () => this.setState({ copiado: true }), textoCopiar: s.copiado ? 'Copiado' : 'Copiar',
+      dispositivos: [
+        { nombre: 'Mi móvil', estado: s.enviado ? 'Indicaciones enviadas' : 'Conectado', boton: s.enviado ? 'Enviado' : 'Enviar',
+          enviar: () => this.setState({ enviado: true }),
+          style: 'height: 34px; padding: 0 14px; border-radius: 17px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ' + (s.enviado ? 'border: 1px solid #d4d4d0; background: #fff; color: #166534' : 'border: none; background: #121417; color: #fff') },
+        { nombre: 'Tablet', estado: 'Sin conexión', boton: 'Enviar', enviar: () => {},
+          style: 'height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid #e7e5e0; background: #fff; font: inherit; font-size: 13px; color: #a3a3a3; cursor: not-allowed' }
+      ],
+      qr: QR,
+      ayudaStyle: railStyle(s.panel === 'ayuda'), goAyuda: ir('ayuda'),
+      tabs, modos, noPie: s.veh !== 'pie',
+      panelAbierto: !!s.panel, isRuta: s.panel === 'ruta', noRuta: !!s.panel && s.panel !== 'ruta',
+      isCapas: s.panel === 'capas', isMomento: s.panel === 'momento', isHistorial: s.panel === 'historial', isAyuda: s.panel === 'ayuda',
+      titulo: titulos[s.panel] || '',
+      buscadorVisible: s.panel !== 'ruta',
+      abrirRuta: () => this.setState({ panel: 'ruta', baseOpen: false }),
+      cerrarPanel: () => this.setState({ panel: null }),
+      esCoche: s.veh === 'coche', esCamion: s.veh === 'camion',
+      emerg: s.emerg, toggleEmerg: () => this.setState({ emerg: !s.emerg }),
+      emergStyle: 'display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 20px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; ' + (s.emerg ? 'border: none; background: #b91c1c; color: #ffffff' : 'border: 1px solid #fecaca; background: #ffffff; color: #b91c1c'),
+      bordeRuta: s.emerg ? '#b91c1c' : 'transparent',
+      conHora: s.salida !== 'ahora', cambiarSalida: (e) => this.setState({ salida: e.target.value }),
+      opcionesAbiertas: s.opciones, toggleOpciones: () => this.setState({ opciones: !s.opciones }),
+      obsMode: s.obs, toggleObs: () => this.setState({ obs: !s.obs, ev: false, verts: [], evForm: false, pendiente: false }),
+      obsBtnStyle: 'height: 38px; border-radius: 19px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; ' + (s.obs ? 'border: none; background: #c2410c; color: #ffffff' : 'border: 1px solid #fdba74; background: #ffffff; color: #c2410c'),
+      compartida: s.compartida, toggleCompartida: () => this.setState({ compartida: !s.compartida }),
+      compartidaStyle: 'width: 44px; height: 44px; border: none; border-radius: 10px; cursor: pointer; box-shadow: 0 2px 6px rgba(15,23,42,.2); ' + (s.compartida ? 'background: #ea580c; color: #ffffff; box-shadow: 0 0 0 3px rgba(234,88,12,.35), 0 2px 6px rgba(15,23,42,.2)' : 'background: #ffffff; color: #c2410c'),
+      loginAbierto: !!s.login, esCrear: s.login === 'crear',
+      abrirEntrar: () => this.setState({ login: 'entrar', userOpen: false }), abrirCrear: () => this.setState({ login: 'crear', userOpen: false }),
+      cerrarLogin: () => this.setState({ login: null }),
+      loginTabs: [['entrar', 'Iniciar sesión', '#2563eb'], ['crear', 'Crear cuenta', '#4f46e5']].map(([id, label, c]) => ({ label, pick: () => this.setState({ login: id }),
+        style: 'flex: 1; height: 36px; border: none; border-radius: 9px; font: inherit; font-size: 14px; cursor: pointer; ' + (s.login === id ? 'background: #ffffff; font-weight: 700; color: ' + c + '; box-shadow: 0 1px 3px rgba(15,23,42,.14)' : 'background: transparent; color: #57534e') })),
+      loginSub: s.login === 'crear' ? 'Guarda tus obstáculos, eventos e historial.' : 'Accede a tus obstáculos, eventos e historial.',
+      entrarStyle: 'height: 44px; border: none; border-radius: 10px; color: #ffffff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; background: ' + (s.login === 'crear' ? '#4f46e5' : '#2563eb'),
+      textoEntrar: s.login === 'crear' ? 'Crear cuenta' : 'Entrar',
+      entrar: () => { const t = s.login === 'crear' ? 'Cuenta creada. Sesión iniciada' : 'Sesión iniciada'; this.setState({ login: null, sesionLocal: 'usuario', aviso: t }); clearTimeout(this._av); this._av = setTimeout(() => this.setState({ aviso: null }), 2600); },
+      salir: () => { this.setState({ sesionLocal: 'sin sesión', userOpen: false, aviso: 'Sesión cerrada' }); clearTimeout(this._av); this._av = setTimeout(() => this.setState({ aviso: null }), 2600); },
+      avisoSesion: !!s.aviso, avisoTexto: s.aviso || '',
+      userOpen: s.userOpen, toggleUser: () => this.setState({ userOpen: !s.userOpen, baseOpen: false }),
+      sinSesion: ses === 'sin sesión', conSesion: ses !== 'sin sesión', esAdmin: ses === 'admin',
+      nombre: ses === 'sin sesión' ? 'Entrar' : (ses === 'admin' ? 'Administrador' : 'Usuario'),
+      inicial: ses === 'sin sesión' ? '?' : (ses === 'admin' ? 'A' : 'U'),
+      baseOpen: s.baseOpen, toggleBase: () => this.setState({ baseOpen: !s.baseOpen, userOpen: false }),
+      atribucion: BASES[s.base][1],
+      bases: BASES.map(([nombre, , fondo], i) => ({ nombre, fondo,
+        radio: i === s.base ? '3px solid #121417' : '1px solid #d4d4d0',
+        style: 'display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; border: none; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; color: #121417; ' + (i === s.base ? 'background: #f0f0ed; font-weight: 600' : 'background: #ffffff'),
+        pick: () => this.setState({ base: i, baseOpen: false }) })),
+      fecha: s.fecha, hora: s.hora,
+      usarAhora: () => { const d = new Date(); this.setState({ fecha: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), hora: pad(d.getHours()) + ':' + pad(d.getMinutes()) }); },
+      capas: [
+        { nombre: 'Vías', color: '#64748b', on: true },
+        { nombre: 'Puntos de interés', color: '#2563eb', on: true },
+        { nombre: 'Obstáculos', color: '#ea580c', on: true },
+        { nombre: 'Eventos', color: '#0d9488', on: false }
+      ],
+      leyenda: [
+        { nombre: 'Autovía', color: '#f59e0b', grosor: '6px' },
+        { nombre: 'Carretera principal', color: '#fbbf24', grosor: '5px' },
+        { nombre: 'Carretera secundaria', color: '#fde68a', grosor: '4px' },
+        { nombre: 'Calle', color: '#d4d4d0', grosor: '3px' },
+        { nombre: 'Camino', color: '#a8a29e', grosor: '2px' }
+      ],
+      categorias: [
+        { nombre: 'Colegios', horario: 'L-V 8-9, 13:30-14:30, 17-18 h' },
+        { nombre: 'Iglesias', horario: 'Dom 10-13 h' },
+        { nombre: 'Oficinas', horario: 'L-V 8-9, 14-15, 18-19 h' },
+        { nombre: 'Ocio', horario: 'V-D 12-15, 20-24 h' }
+      ],
+      historial: [
+        { origen: 'Calle San Francisco, 50', destino: 'Calle Cruz, 10', meta: '1 min 16 s' },
+        { origen: 'Centro de Salud', destino: 'Avenida de Andalucía', meta: 'Emergencia' },
+        { origen: 'Calle Mayor', destino: 'Calle Cruz, 10', meta: 'Camión' }
+      ],
+      ayuda: ['Tutorial', 'Documentación', 'Contacto', 'Créditos']
+    };
+  }
+}
+</script>
+</body>
+</html>

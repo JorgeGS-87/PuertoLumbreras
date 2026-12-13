@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+{# Plantilla base de la interfaz v3: cabecera común, banda de modo, diálogos de cuenta y aviso.
+   Diseño: docs/v3/maqueta/Main.dc.html. No la usan / ni /v2.x. #}
+{% from 'v3/_cuenta.html' import formulario_acceso, dialogo_mi_cuenta %}
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block titulo %}GeoRuta{% endblock %} · Puerto Lumbreras</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/icono.png') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    {% block css_previo %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='v3/css/v3.css') }}">
+    <script>
+        window.GEORUTA_UI_VERSION = '3';
+        window.GEORUTA_V3 = {{ {'sesion': v3_sesion, 'params': v3_params|default({}), 'next': v3_next|default('')}|tojson }};
+    </script>
+</head>
+<body class="v3" data-modo="normal" data-pagina="{% block pagina %}{% endblock %}">
+
+<header class="v3-cabecera">
+    <div class="v3-marca-icono" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
+    </div>
+    <a class="v3-marca" href="{{ url_for('paginas_bp.escritorio_v3') }}">GeoRuta <span>· Puerto Lumbreras</span></a>
+    <div class="v3-espacio"></div>
+    <div class="v3-estado v3-estado-red" id="v3-estado-red" data-estado="on" title="Conexión con el servidor"><i></i><span>En línea</span></div>
+    <div class="v3-estado v3-estado-rt" id="v3-estado-rt" data-estado="off" title="Conexión en tiempo real (WebSocket)"><i></i><span>Tiempo real</span></div>
+    <div class="v3-cuenta" id="v3-cuenta">
+        <button type="button" class="v3-cuenta-btn" id="v3-cuenta-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="v3-cuenta-menu">
+            <span class="v3-avatar" id="v3-cuenta-inicial" aria-hidden="true">?</span>
+            <span class="v3-cuenta-nombre" id="v3-cuenta-nombre">Entrar</span>
+        </button>
+        <div class="v3-cuenta-menu" id="v3-cuenta-menu" role="menu" hidden>
+            <div class="v3-cuenta-quien" data-con-sesion hidden><strong id="v3-cuenta-quien-nombre"></strong><span id="v3-cuenta-quien-rol"></span></div>
+            <button type="button" role="menuitem" class="v3-menu-item fuerte" data-sin-sesion data-accion="entrar">Iniciar sesión</button>
+            <button type="button" role="menuitem" class="v3-menu-item" data-sin-sesion data-accion="crear">Crear cuenta</button>
+            <button type="button" role="menuitem" class="v3-menu-item" data-con-sesion data-accion="mi-cuenta" hidden>Mi cuenta</button>
+            <a role="menuitem" class="v3-menu-item" data-solo-admin href="{{ url_for('paginas_bp.usuarios_v3') }}" hidden>Administrar usuarios</a>
+            <button type="button" role="menuitem" class="v3-menu-item peligro" data-con-sesion data-accion="salir" hidden>Cerrar sesión</button>
+        </div>
+    </div>
+</header>
+<div class="v3-banda" aria-hidden="true"></div>
+
+{% block cuerpo %}{% endblock %}
+
+{# Acceso desde cualquier página v3: recuadro modal (no cambia de página) #}
+<div class="v3-velo" id="v3-dlg-acceso" hidden>
+    <div class="v3-dialogo" role="dialog" aria-modal="true" aria-label="Acceso" data-v3-acceso data-modo-acceso="modal">
+        {{ formulario_acceso(en_pagina=False) }}
+    </div>
+</div>
+{{ dialogo_mi_cuenta() }}
+<div class="v3-aviso" id="v3-aviso" role="status" aria-live="polite" hidden></div>
+
+<script src="{{ url_for('static', filename='js/vendor/socket.io.min.js') }}"></script>
+<script src="{{ url_for('static', filename='v3/js/v3-cuenta.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

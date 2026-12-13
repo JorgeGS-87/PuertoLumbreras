@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>GeoRuta v3 — tutorial</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.hov:hover{background:#f0f0ed}
+</style>
+</helmet>
+<div style="height: 100vh; min-height: 820px; position: relative; overflow: hidden; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #121417; background: #f2efe8">
+
+<!-- Fondo: la pantalla principal simplificada -->
+<header style="height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 16px; background: #121417; color: #fff">
+<div style="width: 30px; height: 30px; border-radius: 8px; background: #2563eb"></div>
+<div style="font-weight: 700; font-size: 16px">GeoRuta <span style="font-weight: 400; color: #a3a3a3">· Puerto Lumbreras</span></div>
+</header>
+<div style="height: 4px; background: #2563eb"></div>
+<div style="flex: 1; display: flex; min-height: 0">
+<div style="width: 72px; background: #0b0c0e"></div>
+<div style="flex: 1; position: relative">
+<svg width="100%" height="100%" viewBox="0 0 1000 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position: absolute; inset: 0"><g stroke="#fff" stroke-width="14" fill="none" stroke-linecap="round"><path d="M420 0 L520 800"/><path d="M0 520 L1000 470"/><path d="M180 0 L260 800"/><path d="M760 0 L700 800"/><path d="M0 140 L1000 120"/></g><g stroke="#fde68a" stroke-width="18" fill="none"><path d="M560 0 C 540 300, 620 500, 600 800"/></g></svg>
+<div style="position: absolute; left: 16px; top: 16px; width: 400px; height: 48px; background: #fff; border-radius: 24px; box-shadow: 0 2px 6px rgba(0,0,0,.2); display: flex; align-items: center; padding: 0 6px 0 18px; font-size: 15px; color: #57534e">
+<span style="flex: 1">Buscar en Puerto Lumbreras</span>
+<svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" style="margin-right: 6px"><rect x="4.2" y="4.2" width="15.6" height="15.6" rx="2.5" transform="rotate(45 12 12)" fill="#2563eb"/><path d="M9 15.5v-3a1.5 1.5 0 0 1 1.5-1.5H15M13 9l2 2-2 2" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</div>
+</div>
+</div>
+
+<!-- Selector de capítulos -->
+<sc-if value="{{ verIndice }}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; inset: 0; background: rgba(18,20,23,.55); display: flex; align-items: center; justify-content: center">
+<div role="dialog" aria-label="Tutorial" style="width: 520px; max-width: calc(100% - 32px); background: #fff; border-radius: 16px; box-shadow: 0 24px 60px rgba(0,0,0,.35); overflow: hidden">
+<div style="padding: 22px 24px 8px; display: flex; align-items: flex-start; gap: 12px">
+<div style="flex: 1">
+<h1 style="margin: 0; font-size: 22px; font-weight: 700">Tutorial</h1>
+<div style="font-size: 13px; color: #57534e; margin-top: 4px">Usa datos de práctica: no cambia tus rutas ni tus obstáculos.</div>
+</div>
+<button type="button" class="hov" aria-label="Cerrar tutorial" style="width: 36px; height: 36px; border: none; border-radius: 50%; background: #fff; cursor: pointer; font-size: 18px; color: #57534e">✕</button>
+</div>
+<div style="padding: 8px 12px 16px; display: flex; flex-direction: column">
+<sc-for list="{{ capitulos }}" as="c" hint-placeholder-count="6">
+<button type="button" class="hov" onClick="{{ c.empezar }}" style="display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px; border: none; border-radius: 10px; background: #fff; font: inherit; color: #121417; cursor: pointer; text-align: left">
+<span style="{{ c.marca }}">{{ c.icono }}</span>
+<span style="flex: 1"><span style="display: block; font-size: 15px; font-weight: 600">{{ c.titulo }}</span><span style="display: block; font-size: 12px; color: #57534e">{{ c.meta }}</span></span>
+<span style="font-size: 13px; font-weight: 600; color: #1d4ed8">{{ c.accion }}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</div>
+</sc-if>
+
+<!-- Paso guiado -->
+<sc-if value="{{ verPaso }}" hint-placeholder-val="{{ false }}">
+<div aria-hidden="true" style="position: absolute; left: 437px; top: 74px; width: 52px; height: 52px; border-radius: 50%; box-shadow: 0 0 0 4px #2563eb, 0 0 0 9999px rgba(18,20,23,.55); pointer-events: none"></div>
+<div role="dialog" aria-label="Paso del tutorial" style="position: absolute; left: 510px; top: 70px; width: 340px; background: #fff; border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.3); padding: 16px">
+<div style="display: flex; align-items: center; gap: 8px; font-size: 12px; color: #57534e">
+<span style="flex: 1">{{ capTitulo }} · paso {{ pasoN }} de {{ pasoTotal }}</span>
+<button type="button" onClick="{{ salir }}" style="border: none; background: none; font: inherit; font-size: 12px; font-weight: 600; color: #57534e; cursor: pointer">Salir</button>
+</div>
+<div style="display: flex; gap: 4px; margin: 8px 0 12px">
+<sc-for list="{{ puntos }}" as="p" hint-placeholder-count="6"><span style="flex: 1; height: 4px; border-radius: 2px; background: {{ p }}"></span></sc-for>
+</div>
+<h2 style="margin: 0; font-size: 17px; font-weight: 700">{{ paso.titulo }}</h2>
+<p style="margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: #3f3f46">{{ paso.texto }}</p>
+<sc-if value="{{ paso.hazlo }}" hint-placeholder-val="{{ false }}">
+<div style="{{ hazloStyle }}">
+<span style="width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #fff; background: {{ hazloColor }}">{{ hazloIcono }}</span>
+<span style="flex: 1">{{ paso.hazlo }}</span>
+<sc-if value="{{ pendiente }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ simularHecho }}" style="border: none; background: none; font: inherit; font-size: 12px; font-weight: 600; color: #1d4ed8; cursor: pointer">Hecho</button></sc-if>
+</div>
+</sc-if>
+<div style="display: flex; gap: 8px; margin-top: 14px">
+<button type="button" onClick="{{ anterior }}" disabled="{{ primero }}" class="hov" style="height: 36px; padding: 0 14px; border: 1px solid #d4d4d0; border-radius: 18px; background: #fff; font: inherit; font-size: 14px; cursor: pointer">Anterior</button>
+<div style="flex: 1"></div>
+<button type="button" onClick="{{ siguiente }}" style="height: 36px; padding: 0 18px; border: none; border-radius: 18px; background: #121417; color: #fff; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ textoSiguiente }}</button>
+</div>
+</div>
+</sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+const CAPS = [
+  { id: 'inicio', icono: '1', titulo: 'Primeros pasos', min: 1, hecho: true },
+  { id: 'ruta', icono: '2', titulo: 'Cómo llegar', min: 2, pasos: [
+    { titulo: 'Abre Cómo llegar', texto: 'El rombo azul del buscador abre el panel de rutas.', hazlo: 'Pulsa el rombo azul' },
+    { titulo: 'Elige origen y destino', texto: 'Escribe una calle o haz clic en el mapa.', hazlo: 'Escribe «san francisco 50» en Origen' },
+    { titulo: 'Vehículo y emergencia', texto: 'Turismo, camión o a pie. Emergencia se combina con turismo y camión.', hazlo: '' },
+    { titulo: 'Varias rutas', texto: 'La ruta se calcula sola. Elige una alternativa para verla en azul.', hazlo: 'Pulsa la segunda ruta' },
+    { titulo: 'Detalles', texto: 'Incidencias, penalizaciones e indicaciones paso a paso.', hazlo: '' },
+    { titulo: 'Compartir', texto: 'Copia el enlace, envíala a un dispositivo o genera un código QR.', hazlo: '' }
+  ] },
+  { id: 'obs', icono: '3', titulo: 'Obstáculos y eventos', min: 2 },
+  { id: 'momento', icono: '4', titulo: 'Momento', min: 1 },
+  { id: 'preguntar', icono: '5', titulo: 'Preguntar a GeoRuta', min: 1 },
+  { id: 'tablas', icono: '6', titulo: 'Tablas y administración', min: 1, admin: true }
+];
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { vista: 'indice', i: 0, hecho: false }; }
+  renderVals() {
+    const s = this.state, cap = CAPS[1], total = cap.pasos.length, paso = cap.pasos[s.i];
+    const ir = (i) => this.setState({ i, hecho: false });
+    return {
+      verIndice: s.vista === 'indice', verPaso: s.vista === 'paso',
+      capitulos: CAPS.map((c) => ({ icono: c.hecho ? '✓' : c.icono, titulo: c.titulo,
+        meta: (c.pasos ? c.pasos.length : 4) + ' pasos · ' + c.min + ' min' + (c.admin ? ' · solo administrador' : ''),
+        accion: c.hecho ? 'Repetir' : 'Empezar',
+        marca: 'width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; ' + (c.hecho ? 'background: #dcfce7; color: #166534' : 'background: #f0f0ed; color: #121417'),
+        empezar: () => this.setState({ vista: 'paso', i: 0, hecho: false }) })),
+      capTitulo: cap.titulo, pasoN: s.i + 1, pasoTotal: total, paso,
+      puntos: cap.pasos.map((_, j) => (j <= s.i ? '#2563eb' : '#e7e5e0')),
+      pendiente: !s.hecho,
+      hazloIcono: s.hecho ? '✓' : '→', hazloColor: s.hecho ? '#16a34a' : '#2563eb',
+      hazloStyle: 'display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; ' + (s.hecho ? 'background: #f0fdf4; color: #166534' : 'background: #eff6ff; color: #1e3a8a'),
+      simularHecho: () => this.setState({ hecho: true }),
+      primero: s.i === 0,
+      anterior: () => s.i > 0 && ir(s.i - 1),
+      siguiente: () => (s.i < total - 1 ? ir(s.i + 1) : this.setState({ vista: 'indice', i: 0 })),
+      textoSiguiente: s.i < total - 1 ? 'Siguiente' : 'Terminar',
+      salir: () => this.setState({ vista: 'indice' })
+    };
+  }
+}
+</script>
+</body>
+</html>
