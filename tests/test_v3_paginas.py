@@ -43,8 +43,23 @@ def test_v3_abre_con_cualquier_rol_y_no_cambia_la_sesion(client, rol):
 
 
 def test_v3_pasa_capa_y_seleccion_al_cliente(client):
-    html = client.get('/v3?capa=vias&sel=12').get_data(as_text=True)
-    assert '"capa": "vias"' in html and '"sel": "12"' in html
+    html = client.get('/v3?capa=vias&sel=12,40').get_data(as_text=True)
+    assert '"capa": "vias"' in html and '"sel": [12, 40]' in html
+
+
+def test_v3_valida_capa_y_seleccion_del_enlace(client):
+    html = client.get('/v3?capa=../etc&sel=1').get_data(as_text=True)
+    assert '"capa_invalida": true' in html and '"sel"' not in html
+    html = client.get('/v3?capa=pois&sel=3,x,4').get_data(as_text=True)
+    assert '"sel": [3, 4]' in html and '"sel_recortada": true' in html
+    largo = ','.join(str(i) for i in range(1, 400))
+    html = client.get(f'/v3?capa=vias&sel={largo}').get_data(as_text=True)
+    assert '"sel": [1, 2,' in html and ', 200]' in html and '"sel_recortada": true' in html
+
+
+def test_tabla_valida_capa_y_filtro(client):
+    html = client.get('/tabla?capa=VIAS;drop&filtro=' + 'x' * 600).get_data(as_text=True)
+    assert '"capa"' not in html and '"filtro"' not in html
 
 
 def _params_v3(html):
@@ -120,9 +135,10 @@ def test_tabla_registrado_solo_lectura(client):
     assert 'Solo lectura' in client.get('/tabla').get_data(as_text=True)
 
 
-def test_tabla_admin_puede_editar(client):
+def test_tabla_admin_ve_aviso_de_edicion_en_6b(client):
     _con_rol(client, 'admin')
-    assert 'Edición (administrador)' in client.get('/tabla').get_data(as_text=True)
+    html = client.get('/tabla').get_data(as_text=True)
+    assert 'Administrador · lectura (edición en la fase 6b)' in html and 'Solo lectura</span>' not in html
 
 
 # ── /usuarios ────────────────────────────────────────────────────────────────

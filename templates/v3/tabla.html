@@ -1,20 +1,328 @@
 {% extends 'v3/base.html' %}
-{# /tabla — Fase 0: página mínima. La tabla tipo QGIS (Tablas.dc.html) llega en la fase 6. #}
-{% block titulo %}Tablas de datos{% endblock %}
+{# /tabla — fase 6a (docs/v3/maqueta/Tablas.dc.html): un QGIS reducido de solo lectura.
+   Panel de capas, mapa enlazado con la tabla (selección en amarillo), tabla de atributos
+   acoplada, un único flujo de selección (clic en mapa o tabla, expresión, localización),
+   filtro inferior, Llevar al mapa, Compartir y Exportar (Todo / Filtrado / Selección).
+   La edición, la importación y los procesos llegan en la fase 6b (solo admin).
+   Permisos en servidor: tabla_bp.py / capas_tabla.py. Lógica: v3-tabla.js. #}
+{% macro icono(d, tam=18) %}<svg width="{{ tam }}" height="{{ tam }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ d }}"/></svg>{% endmacro %}
+{% set I = {
+    'mover': 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+    'acercar': 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M11 8v6M8 11h6',
+    'alejar': 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M8 11h6',
+    'extension': 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+    'identificar': 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v6M12 7h.01',
+    'seleccionar': 'M4 4l7 17 2-7 7-2z',
+    'editar': 'M4 20h4L19 9l-4-4L4 16z',
+    'guardar': 'M5 3h12l4 4v14H3V3zM7 3v6h8V3M7 21v-7h10v7',
+    'tabla': 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14',
+    'selExp': 'M4 4h16v16H4zM8 9h5M8 12h3M8 15h6M17 8l-2 8',
+    'selLoc': 'M12 21s-6-5.5-6-10a6 6 0 0 1 12 0c0 4.5-6 10-6 10zM12 9v4M10 11h4',
+    'deselec': 'M4 4l7 17 2-7 7-2zM15 15l6 6M21 15l-6 6',
+    'invertir': 'M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4',
+    'arriba': 'M12 19V5M6 11l6-6 6 6',
+    'zoomSel': 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4M8 11h6M11 8v6',
+    'anadir': 'M12 5v14M5 12h14',
+    'borrar': 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
+    'campoNuevo': 'M4 5h10v14H4zM18 9v6M15 12h6',
+    'campoBorrar': 'M4 5h10v14H4zM15 12h6',
+    'calculadora': 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'
+} %}
+{% set admin = v3_sesion.rol == 'admin' %}
+{% set motivo_edicion = 'Edición: llega en la fase 6b' if admin else 'Solo lectura' %}
+{% block titulo %}Datos{% endblock %}
 {% block pagina %}tabla{% endblock %}
+{% block subtitulo %}Datos{% endblock %}
+{% block css_previo %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/leaflet.css') }}">
+{% endblock %}
+{% block cabecera_acciones %}
+    <span class="v3-tb-rol" id="v3-tb-rol">{{ 'Administrador · lectura (edición en la fase 6b)' if admin else 'Solo lectura' }}</span>
+    <a class="v3-pildora-osc" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
+{% endblock %}
 {% block cuerpo %}
-<main class="v3-pagina">
-    <div class="v3-tarjeta">
-        <h1>Tablas de datos</h1>
-        <p>La tabla de atributos con mapa enlazado, selección y exportación llega en la fase 6.</p>
-        <dl>
-            <dt>Capa</dt><dd>{{ v3_params.capa or '—' }}</dd>
-            <dt>Filtro</dt><dd>{{ v3_params.filtro or '—' }}</dd>
-            <dt>Permiso</dt><dd>{{ 'Solo lectura' if v3_solo_lectura else 'Edición (administrador)' }}</dd>
-        </dl>
-        <div class="v3-acciones">
-            <a class="v3-boton primario" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
+<div class="v3-tb" id="v3-tb">
+    <!-- Menú -->
+    <nav class="v3-tb-menus" aria-label="Menú" id="v3-tb-menus">
+        <div class="v3-tb-menu">
+            <button type="button" class="v3-tb-menu-btn" aria-haspopup="menu" aria-expanded="false">Proyecto</button>
+            <div class="v3-tb-desp" role="menu" hidden>
+                <button type="button" role="menuitem" data-accion="exportar-proyecto">Exportar proyecto para QGIS…</button>
+                <button type="button" role="menuitem" data-accion="compartir">Compartir…</button>
+                <hr>
+                <a role="menuitem" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
+            </div>
         </div>
+        <div class="v3-tb-menu">
+            <button type="button" class="v3-tb-menu-btn" aria-haspopup="menu" aria-expanded="false">Editar</button>
+            <div class="v3-tb-desp" role="menu" hidden>
+                <button type="button" role="menuitem" data-accion="sel-exp">Seleccionar por expresión…</button>
+                <button type="button" role="menuitem" data-accion="sel-loc">Seleccionar por localización…</button>
+                <button type="button" role="menuitem" data-accion="invertir">Invertir selección</button>
+                <button type="button" role="menuitem" data-accion="deseleccionar">Deseleccionar todo</button>
+                <hr>
+                <button type="button" role="menuitem" disabled title="{{ motivo_edicion }}">Conmutar edición</button>
+            </div>
+        </div>
+        <div class="v3-tb-menu">
+            <button type="button" class="v3-tb-menu-btn" aria-haspopup="menu" aria-expanded="false">Ver</button>
+            <div class="v3-tb-desp" role="menu" hidden>
+                <button type="button" role="menuitem" data-accion="zoom-capa">Zoom a la capa</button>
+                <button type="button" role="menuitem" data-accion="zoom-sel">Zoom a la selección</button>
+                <hr>
+                <button type="button" role="menuitem" data-accion="ver-tabla" aria-checked="true">Tabla de atributos</button>
+                <button type="button" role="menuitem" data-accion="ver-procesos" aria-checked="true">Caja de procesos</button>
+                <hr>
+                <span class="v3-tb-desp-tit">Mapa base</span>
+                <button type="button" role="menuitemradio" data-base="osm" aria-checked="true">OpenStreetMap</button>
+                <button type="button" role="menuitemradio" data-base="pnoa" aria-checked="false">Ortofoto PNOA</button>
+                <button type="button" role="menuitemradio" data-base="ninguno" aria-checked="false">Sin mapa base</button>
+            </div>
+        </div>
+        <div class="v3-tb-menu">
+            <button type="button" class="v3-tb-menu-btn" aria-haspopup="menu" aria-expanded="false">Capa</button>
+            <div class="v3-tb-desp" role="menu" hidden>
+                <button type="button" role="menuitem" data-accion="ver-tabla-abrir">Abrir tabla de atributos</button>
+                <button type="button" role="menuitem" data-accion="exportar">Exportar…</button>
+                <button type="button" role="menuitem" data-accion="propiedades">Propiedades de la capa</button>
+                <hr>
+                <button type="button" role="menuitem" disabled title="{{ 'Importar: llega en la fase 6b' if admin else 'Solo el administrador' }}">Añadir capa…</button>
+            </div>
+        </div>
+        <div class="v3-tb-menu">
+            <button type="button" class="v3-tb-menu-btn" aria-haspopup="menu" aria-expanded="false">Vectorial</button>
+            <div class="v3-tb-desp" role="menu" hidden>
+                <button type="button" role="menuitem" data-accion="sel-loc">Seleccionar por localización…</button>
+                <hr>
+                <span class="v3-tb-desp-tit">Geoprocesos ({{ 'fase 6b' if admin else 'solo administrador' }})</span>
+                <button type="button" role="menuitem" disabled>Buffer</button>
+                <button type="button" role="menuitem" disabled>Recortar</button>
+                <button type="button" role="menuitem" disabled>Intersección</button>
+                <button type="button" role="menuitem" disabled>Diferencia</button>
+                <button type="button" role="menuitem" disabled>Disolver</button>
+            </div>
+        </div>
+        <div class="v3-tb-menu">
+            <button type="button" class="v3-tb-menu-btn" aria-haspopup="menu" aria-expanded="false">Ayuda</button>
+            <div class="v3-tb-desp" role="menu" hidden>
+                <button type="button" role="menuitem" data-accion="ayuda-exp">Expresiones…</button>
+                <a role="menuitem" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Barra de herramientas -->
+    <div class="v3-tb-herr" role="toolbar" aria-label="Herramientas" id="v3-tb-herr">
+        <button type="button" class="v3-tb-ico" data-herr="mover" aria-pressed="false" aria-label="Desplazar mapa" title="Desplazar mapa">{{ icono(I.mover) }}</button>
+        <button type="button" class="v3-tb-ico" data-herr="acercar" aria-pressed="false" aria-label="Acercar (clic en el mapa)" title="Acercar (clic en el mapa)">{{ icono(I.acercar) }}</button>
+        <button type="button" class="v3-tb-ico" data-herr="alejar" aria-pressed="false" aria-label="Alejar (clic en el mapa)" title="Alejar (clic en el mapa)">{{ icono(I.alejar) }}</button>
+        <button type="button" class="v3-tb-ico" data-accion="zoom-capa" aria-label="Extensión de la capa" title="Extensión de la capa">{{ icono(I.extension) }}</button>
+        <span class="v3-tb-sep"></span>
+        <button type="button" class="v3-tb-ico" data-herr="identificar" aria-pressed="false" aria-label="Identificar objetos" title="Identificar objetos">{{ icono(I.identificar) }}</button>
+        <button type="button" class="v3-tb-ico" data-herr="seleccionar" aria-pressed="true" aria-label="Seleccionar objetos (Ctrl: añadir o quitar)" title="Seleccionar objetos (Ctrl: añadir o quitar)">{{ icono(I.seleccionar) }}</button>
+        <button type="button" class="v3-tb-ico" data-accion="sel-exp" aria-label="Seleccionar por expresión" title="Seleccionar por expresión">{{ icono(I.selExp) }}</button>
+        <button type="button" class="v3-tb-ico" data-accion="sel-loc" aria-label="Seleccionar por localización" title="Seleccionar por localización">{{ icono(I.selLoc) }}</button>
+        <button type="button" class="v3-tb-ico" data-accion="deseleccionar" aria-label="Deseleccionar todo" title="Deseleccionar todo">{{ icono(I.deselec) }}</button>
+        <span class="v3-tb-sep"></span>
+        <button type="button" class="v3-tb-ico" disabled aria-label="Conmutar edición" title="{{ motivo_edicion }}">{{ icono(I.editar) }}</button>
+        <button type="button" class="v3-tb-ico" disabled aria-label="Guardar cambios" title="{{ motivo_edicion }}">{{ icono(I.guardar) }}</button>
+        <span class="v3-tb-sep"></span>
+        <button type="button" class="v3-tb-ico" data-accion="ver-tabla" aria-pressed="true" aria-label="Abrir tabla de atributos" title="Abrir tabla de atributos">{{ icono(I.tabla) }}</button>
     </div>
-</main>
+
+    <div class="v3-tb-cuerpo">
+        <!-- Panel de capas -->
+        <aside class="v3-tb-capas" aria-label="Capas">
+            <div class="v3-tb-tit"><span>Capas</span>
+                {% if admin %}<button type="button" class="v3-tb-mas" disabled aria-label="Añadir capa" title="Importar: llega en la fase 6b">+</button>{% endif %}
+            </div>
+            <div class="v3-tb-capas-lista" id="v3-tb-capas"><div class="v3-tb-cargando">Cargando capas…</div></div>
+            <div class="v3-tb-capa-activa">Capa activa: <strong id="v3-tb-capa-activa">—</strong><small id="v3-tb-capa-src"></small></div>
+        </aside>
+
+        <!-- Mapa + tabla -->
+        <div class="v3-tb-centro">
+            <div class="v3-tb-mapa" id="v3-tb-mapa" data-herr="seleccionar" aria-label="Mapa de la capa activa"></div>
+            <section class="v3-tb-tabla" id="v3-tb-tabla" aria-label="Tabla de atributos">
+                <div class="v3-tb-tabla-cab">
+                    <strong>Tabla de atributos — <span id="v3-tb-tabla-capa">—</span></strong>
+                    <span class="v3-tb-cuenta" id="v3-tb-cuenta" aria-live="polite"></span>
+                </div>
+                <div class="v3-tb-tabla-herr" role="toolbar" aria-label="Herramientas de la tabla">
+                    <button type="button" class="v3-tb-ico p" disabled aria-label="Conmutar edición" title="{{ motivo_edicion }}">{{ icono(I.editar, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" disabled aria-label="Guardar cambios" title="{{ motivo_edicion }}">{{ icono(I.guardar, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" disabled aria-label="Añadir objeto" title="{{ motivo_edicion }}">{{ icono(I.anadir, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" disabled aria-label="Borrar objetos seleccionados" title="{{ motivo_edicion }}">{{ icono(I.borrar, 17) }}</button>
+                    <span class="v3-tb-sep"></span>
+                    <button type="button" class="v3-tb-ico p" data-accion="sel-exp" aria-label="Seleccionar por expresión" title="Seleccionar por expresión">{{ icono(I.selExp, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" data-accion="invertir" aria-label="Invertir selección" title="Invertir selección">{{ icono(I.invertir, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" data-accion="deseleccionar" aria-label="Deseleccionar todo" title="Deseleccionar todo">{{ icono(I.deselec, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" data-accion="arriba" aria-pressed="false" aria-label="Mover selección arriba" title="Mover selección arriba">{{ icono(I.arriba, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" data-accion="zoom-sel" aria-label="Zoom a la selección" title="Zoom a la selección">{{ icono(I.zoomSel, 17) }}</button>
+                    <span class="v3-tb-sep"></span>
+                    <button type="button" class="v3-tb-ico p" disabled aria-label="Nuevo campo" title="{{ motivo_edicion }}">{{ icono(I.campoNuevo, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" disabled aria-label="Borrar campo" title="{{ motivo_edicion }}">{{ icono(I.campoBorrar, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" disabled aria-label="Calculadora de campos" title="{{ motivo_edicion }}">{{ icono(I.calculadora, 17) }}</button>
+                    <span class="v3-espacio"></span>
+                    <a class="v3-tb-llevar" id="v3-tb-llevar" href="{{ url_for('paginas_bp.escritorio_v3') }}">Llevar al mapa</a>
+                    <div class="v3-tb-exp-zona">
+                        <button type="button" class="v3-tb-btn" id="v3-tb-exp-btn" aria-expanded="false" aria-controls="v3-tb-exp">Exportar ▾</button>
+                        <div class="v3-tb-exp" id="v3-tb-exp" hidden>
+                            <div class="v3-tb-alcances" role="radiogroup" aria-label="Qué exportar">
+                                <button type="button" role="radio" data-alcance="todo" aria-checked="false">Todo</button>
+                                <button type="button" role="radio" data-alcance="filtrado" aria-checked="true">Filtrado</button>
+                                <button type="button" role="radio" data-alcance="seleccion" aria-checked="false">Selección</button>
+                            </div>
+                            <button type="button" class="v3-tb-formato" data-formato="proyecto"><span>Proyecto para QGIS (capas, estilos y metadatos)</span><small>.gpkg</small></button>
+                            <button type="button" class="v3-tb-formato" data-formato="geojson"><span>GeoJSON</span><small>.geojson</small></button>
+                            <button type="button" class="v3-tb-formato" data-formato="shp"><span>Shapefile</span><small>.zip</small></button>
+                            <button type="button" class="v3-tb-formato" data-formato="gpkg"><span>GeoPackage</span><small>.gpkg</small></button>
+                            <button type="button" class="v3-tb-formato" data-formato="kml"><span>KML</span><small>.kml</small></button>
+                            <button type="button" class="v3-tb-formato" data-formato="csv"><span>CSV (sin geometría)</span><small>.csv</small></button>
+                            <p class="v3-tb-exp-nota" id="v3-tb-exp-nota"></p>
+                        </div>
+                    </div>
+                    <button type="button" class="v3-tb-btn" data-accion="compartir">Compartir</button>
+                </div>
+                <div class="v3-tb-rejilla" id="v3-tb-rejilla" tabindex="0" aria-label="Atributos">
+                    <table class="v3-tb-t" id="v3-tb-t" aria-rowcount="0"><thead id="v3-tb-thead"></thead><tbody id="v3-tb-tbody"></tbody></table>
+                    <div class="v3-tb-vacio" id="v3-tb-vacio" hidden></div>
+                </div>
+                <div class="v3-tb-filtro">
+                    <label><span class="v3-oculto-accesible">Filtro de la tabla</span>
+                        <select id="v3-tb-filtro">
+                            <option value="todos">Mostrar todos los objetos</option>
+                            <option value="sel">Mostrar objetos seleccionados</option>
+                            <option value="vis">Mostrar objetos visibles en el mapa</option>
+                            <option value="exp">Filtro avanzado (expresión)</option>
+                        </select>
+                    </label>
+                    <form class="v3-tb-filtro-exp" id="v3-tb-filtro-exp" hidden>
+                        <label><span class="v3-oculto-accesible">Expresión de filtro</span>
+                            <input type="text" id="v3-tb-filtro-texto" maxlength="500" spellcheck="false" autocomplete="off" placeholder="highway = 'residential'"></label>
+                        <button type="submit" class="v3-tb-aplicar">Aplicar</button>
+                    </form>
+                    <span class="v3-tb-filtro-error" id="v3-tb-filtro-error" role="alert" hidden></span>
+                </div>
+            </section>
+        </div>
+
+        <!-- Caja de herramientas de procesos -->
+        <aside class="v3-tb-procesos" id="v3-tb-procesos" aria-label="Caja de herramientas">
+            <div class="v3-tb-tit"><span>Procesos</span></div>
+            <div class="v3-tb-procesos-lista">
+                <div class="v3-tb-grupo">Selección</div>
+                <button type="button" class="v3-tb-proceso" data-accion="sel-exp">Seleccionar por expresión</button>
+                <button type="button" class="v3-tb-proceso" data-accion="sel-loc">Seleccionar por localización</button>
+                <div class="v3-tb-grupo">Geoprocesos</div>
+                {% for p in ['Buffer', 'Recortar', 'Intersección', 'Diferencia', 'Disolver'] %}
+                <button type="button" class="v3-tb-proceso" disabled>{{ p }}</button>
+                {% endfor %}
+                <div class="v3-tb-grupo">Gestión de capas</div>
+                {% for p in ['Combinar capas (merge)', 'Nueva capa vacía', 'Reproyectar capa'] %}
+                <button type="button" class="v3-tb-proceso" disabled>{{ p }}</button>
+                {% endfor %}
+                <p class="v3-tb-procesos-nota">{{ 'Los geoprocesos crean capas nuevas y llegan en la fase 6b.' if admin else 'Los geoprocesos y la edición son solo para el administrador.' }}</p>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Barra de estado -->
+    <footer class="v3-tb-estado">
+        <span id="v3-tb-coord">Coordenada —</span>
+        <span id="v3-tb-escala">Escala —</span>
+        <span class="v3-espacio"></span>
+        <span title="Sistema de referencia del mapa, de la API y de las exportaciones">EPSG:4258</span>
+    </footer>
+</div>
+
+<!-- Selección: un único diálogo con dos pestañas (expresión / localización) -->
+<div class="v3-velo" id="v3-tb-dlg-sel" hidden>
+    <div class="v3-tb-dlg" role="dialog" aria-modal="true" aria-labelledby="v3-tb-sel-titulo">
+        <div class="v3-tb-dlg-cab"><h2 id="v3-tb-sel-titulo">Seleccionar</h2>
+            <button type="button" class="v3-tb-cerrar" data-accion="cerrar-dlg" aria-label="Cerrar">✕</button></div>
+        <div class="v3-tb-pestanas" role="tablist">
+            <button type="button" role="tab" id="v3-tb-tab-exp" data-tab="exp" aria-selected="true">Por expresión</button>
+            <button type="button" role="tab" id="v3-tb-tab-loc" data-tab="loc" aria-selected="false">Por localización</button>
+        </div>
+        <form id="v3-tb-sel-form" novalidate>
+            <div class="v3-tb-sel-exp" data-panel="exp">
+                <label class="v3-tb-campo">Expresión
+                    <textarea id="v3-tb-sel-texto" rows="6" maxlength="500" spellcheck="false" placeholder="&quot;maxspeed&quot; >= 50 AND &quot;oneway&quot; = 'no'"></textarea></label>
+                <div class="v3-tb-campo">Campos
+                    <div class="v3-tb-campos" id="v3-tb-sel-campos"></div></div>
+            </div>
+            <div class="v3-tb-sel-loc" data-panel="loc" hidden>
+                <label class="v3-tb-campo">Seleccionar objetos de<select id="v3-tb-loc-capa"></select></label>
+                <label class="v3-tb-campo">Comparando con<select id="v3-tb-loc-ref"></select></label>
+                <label class="v3-tb-campo">Relación<select id="v3-tb-loc-rel">
+                    <option value="distancia">A una distancia de</option>
+                    <option value="intersecan">Intersecan</option>
+                    <option value="dentro">Están dentro de</option>
+                    <option value="contienen">Contienen</option>
+                    <option value="tocan">Tocan</option>
+                </select></label>
+                <label class="v3-tb-campo">Distancia (m)<input type="number" id="v3-tb-loc-dist" min="0" max="5000" step="1" value="100"></label>
+                <label class="v3-tb-check"><input type="checkbox" id="v3-tb-loc-solo-sel"> Solo los objetos seleccionados de la capa de comparación</label>
+            </div>
+            <label class="v3-tb-campo">Modo<select id="v3-tb-sel-modo">
+                <option value="nueva">Crear nueva selección</option>
+                <option value="anadir">Añadir a la selección actual</option>
+                <option value="quitar">Quitar de la selección actual</option>
+                <option value="dentro">Seleccionar dentro de la selección actual</option>
+            </select></label>
+            <div class="v3-tb-error" id="v3-tb-sel-error" role="alert" hidden></div>
+            <div class="v3-tb-dlg-pie">
+                <button type="button" class="v3-tb-btn" data-accion="cerrar-dlg">Cerrar</button>
+                <button type="submit" class="v3-tb-principal" id="v3-tb-sel-ok">Seleccionar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Compartir -->
+<div class="v3-velo" id="v3-tb-dlg-comp" hidden>
+    <div class="v3-tb-dlg estrecho" role="dialog" aria-modal="true" aria-labelledby="v3-tb-comp-titulo">
+        <div class="v3-tb-dlg-cab"><h2 id="v3-tb-comp-titulo">Compartir</h2>
+            <button type="button" class="v3-tb-cerrar" data-accion="cerrar-dlg" aria-label="Cerrar">✕</button></div>
+        <div class="v3-tb-enlace">
+            <div class="v3-tb-enlace-tit">Esta tabla con el filtro</div>
+            <div class="v3-tb-enlace-fila"><label><span class="v3-oculto-accesible">Esta tabla con el filtro</span><input type="text" readonly id="v3-tb-enlace-tabla"></label>
+                <button type="button" class="v3-tb-copiar" data-copiar="v3-tb-enlace-tabla">Copiar</button></div>
+        </div>
+        <div class="v3-tb-enlace">
+            <div class="v3-tb-enlace-tit">El elemento seleccionado en el mapa</div>
+            <div class="v3-tb-enlace-fila"><label><span class="v3-oculto-accesible">El elemento seleccionado en el mapa</span><input type="text" readonly id="v3-tb-enlace-mapa"></label>
+                <button type="button" class="v3-tb-copiar" data-copiar="v3-tb-enlace-mapa">Copiar</button></div>
+            <small class="v3-tb-enlace-nota" id="v3-tb-enlace-nota"></small>
+        </div>
+        <div class="v3-tb-nota">Quien abra el enlace necesita sesión, con su propio rol.</div>
+    </div>
+</div>
+
+<!-- Propiedades de la capa / ayuda de expresiones -->
+<div class="v3-velo" id="v3-tb-dlg-info" hidden>
+    <div class="v3-tb-dlg estrecho" role="dialog" aria-modal="true" aria-labelledby="v3-tb-info-titulo">
+        <div class="v3-tb-dlg-cab"><h2 id="v3-tb-info-titulo"></h2>
+            <button type="button" class="v3-tb-cerrar" data-accion="cerrar-dlg" aria-label="Cerrar">✕</button></div>
+        <div class="v3-tb-info" id="v3-tb-info"></div>
+    </div>
+</div>
+<template id="v3-tb-ayuda-exp">
+    <p>Como en QGIS: los campos van entre comillas dobles y los textos entre comillas simples.</p>
+    <ul>
+        <li><code>"highway" = 'residential'</code> · <code>"maxspeed" &gt;= 50 AND "oneway" = 'no'</code></li>
+        <li><code>"name" LIKE 'Calle %'</code> (<code>%</code> cualquier texto, <code>_</code> un carácter) · <code>ILIKE</code> sin distinguir mayúsculas</li>
+        <li><code>"tipo" IN ('Farmacias', 'Gasolineras')</code> · <code>"name" IS NULL</code> · <code>NOT</code>, <code>OR</code>, paréntesis</li>
+        <li>Operaciones <code>+ - * /</code> y <code>||</code> (unir textos)</li>
+        <li>Funciones <code>lower()</code>, <code>upper()</code>, <code>length()</code>, <code>abs()</code>, <code>round()</code>, <code>coalesce()</code></li>
+        <li><code>$id</code> (identificador), <code>$length</code> y <code>$area</code> en metros</li>
+    </ul>
+    <p>La expresión se comprueba en el servidor: si algo no es válido, se indica dónde.</p>
+</template>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/vendor/leaflet.js') }}"></script>
+<script src="{{ url_for('static', filename='js/layers/symbology.js') }}"></script>
+<script src="{{ url_for('static', filename='v3/js/v3-tabla.js') }}"></script>
 {% endblock %}

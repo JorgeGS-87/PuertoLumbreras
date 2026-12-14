@@ -3,8 +3,10 @@
  * vías de dentro. Solo admin, como en v1 (la interfaz lo oculta al resto; los
  * endpoints de importar y exportar ya exigen admin en el servidor).
  *
- * Como en v1, viven en la memoria de este navegador (se pierden al recargar;
- * guardarlos en el servidor está anotado como pendiente prioritario).
+ * Fase 6a: se guardan en el servidor (/api/eventos-compartidos). Los crea, cambia
+ * y borra el admin; los ven todos (también el invitado) y cuentan en las rutas de
+ * todos. Los cambios llegan por socket (evento_nuevo / _actualizado / _eliminado /
+ * eventos_vaciados). La v1 sigue con sus eventos en la memoria del navegador.
  *
  * Modo Eventos (acento verde): clic → vértice; clic derecho o «Cerrar zona» (con
  * 3 o más) → formulario «Nuevo evento» (nombre, fecha, hora, horas y nivel).
@@ -31,9 +33,17 @@
         eventos: [], vertices: [], formulario: false, enModo: false, nivelNuevo: 1,
         visible: window.v3Estado?.chips?.eventos !== false,
     };
-    let contador = 0;
-
     const esAdmin = () => (window.v3Sesion || {}).rol === 'admin';
+    const API = '/api/eventos-compartidos';
+    const fechaLocal = t => new Date(`${t}:00`);          // 'AAAA-MM-DDTHH:MM' en hora local
+    async function pedir(url, opciones) {
+        let r, d = {};
+        try {
+            r = await fetch(url, Object.assign({ credentials: 'same-origin', headers: { 'Content-Type': 'application/json' } }, opciones || {}));
+            d = await r.json().catch(() => ({}));
+        } catch (_) { return { ok: false, error: 'Sin conexión con el servidor' }; }
+        return r.ok ? Object.assign({ ok: true }, d) : { ok: false, error: d.error || `Error ${r.status}` };
+    }
     const textoFecha = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     const fmtCorto = d => `${pad(d.getDate())}/${pad(d.getMonth() + 1)} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     const fmtHoras = h => (Number.isInteger(h) ? h : String(h).replace('.', ',')) + ' h';
@@ -68,6 +78,7 @@
         div.className = 'v3-pop';
         const ahora = new Date();
         const est = activo(ev, ahora) ? 'Activo ahora' : (ahora < ev.inicio ? 'Programado' : 'Terminado');
+        const cambio = ev.modificadoPor ? `<dt>Cambio</dt><dd>${escapar(ev.modificadoPor)}</dd>` : '';
         div.innerHTML = `
             <div class="v3-pop-cab"><strong>${escapar(ev.nombre)}</strong><span>${est}</span></div>
             <dl class="v3-pop-datos">
@@ -75,35 +86,65 @@
                 <dt>Fin</dt><dd>${fmtCorto(ev.fin)}</dd>
                 <dt>Duración</dt><dd>${fmtHoras(ev.duracion)}</dd>
                 <dt>Impacto</dt><dd><b style="color:${NIV[ev.nivel].color}">${NIV[ev.nivel].nombre}</b> · ${NIV[ev.nivel].efecto}</dd>
+                <dt>Autor</dt><dd>${escapar(ev.autor || '—')}</dd>${cambio}
             </dl>
-            ${esAdmin() ? '<div class="v3-pop-acciones"><button type="button" class="peligro" data-accion="eliminar">Eliminar evento</button></div>' : ''}`;
-        div.addEventListener('click', e => { if (e.target.closest('[data-accion="eliminar"]')) eliminar(ev); });
+            ${esAdmin() ? '<div class="v3-pop-acciones"><button type="button" data-accion="editar">Editar</button><button type="button" class="peligro" data-accion="eliminar">Eliminar evento</button></div>' : ''}`;
+        div.addEventListener('click', e => {
+            if (e.target.closest('[data-accion="eliminar"]')) eliminar(ev);
+            else if (e.target.closest('[data-accion="editar"]')) { map.closePopup(); editar(ev); }
+        });
         return div;
     }
 
-    function crearEvento(datos, lote) {
-        const ev = Object.assign({ uid: 'e' + (++contador), capa: L.layerGroup() }, datos);
+    // Evento tal como lo devuelve el servidor → evento del mapa (se sustituye si ya está)
+    function ponerEvento(d, lote) {
+        let ev = st.eventos.find(x => x.id === d.id);
+        if (!ev) {
+            ev = { id: d.id, uid: 'e' + d.id, capa: L.layerGroup() };
+            st.eventos.push(ev);
+            grupo.addLayer(ev.capa);
+        }
+        Object.assign(ev, { nombre: d.nombre, inicio: fechaLocal(d.inicio), duracion: d.duracion, nivel: d.nivel,
+            vertices: d.vertices, autor: d.autor, modificadoPor: d.modificado_por || null });
         ev.fin = new Date(ev.inicio.getTime() + ev.duracion * 3600000);
         dibujarEvento(ev);
-        grupo.addLayer(ev.capa);
-        st.eventos.push(ev);
         if (!lote) cambiado();
         return ev;
     }
-    function eliminar(ev) {
-        map.closePopup();
-        const i = st.eventos.indexOf(ev);
+    function quitarEvento(id) {
+        const i = st.eventos.findIndex(x => x.id === id);
         if (i < 0) return;
-        st.eventos.splice(i, 1);
+        const [ev] = st.eventos.splice(i, 1);
         grupo.removeLayer(ev.capa);
+        map.closePopup();
         cambiado();
+    }
+    async function cargar() {
+        const r = await pedir(API);
+        if (!r.ok || !Array.isArray(r.eventos)) return;
+        const vistos = new Set(r.eventos.map(d => d.id));
+        st.eventos.filter(ev => !vistos.has(ev.id)).forEach(ev => grupo.removeLayer(ev.capa));
+        st.eventos = st.eventos.filter(ev => vistos.has(ev.id));
+        r.eventos.forEach(d => ponerEvento(d, true));
+        cambiado();
+    }
+    async function eliminar(ev) {
+        map.closePopup();
+        const c = await window.v3Confirmar(`Eliminar «${ev.nombre}»`, 'El evento se borra para todos los usuarios y deja de contar en sus rutas.',
+            [{ id: 'no', texto: 'Cancelar' }, { id: 'si', texto: 'Eliminar', tipo: 'peligro' }]);
+        if (c !== 'si') return;
+        const r = await pedir(`${API}/${ev.id}`, { method: 'DELETE' });
+        if (!r.ok) { aviso(r.error, 'error', 4500); if (/ya no existe/.test(r.error)) quitarEvento(ev.id); return; }
+        quitarEvento(ev.id);
         aviso(`Evento «${ev.nombre}» eliminado`);
     }
     async function limpiar() {
         if (!st.eventos.length) return;
-        const r = await window.v3Confirmar('Borrar los eventos', `Se borrarán los ${st.eventos.length} eventos.`,
+        const c = await window.v3Confirmar('Borrar los eventos', `Se borrarán los ${st.eventos.length} eventos para todos los usuarios.`,
             [{ id: 'no', texto: 'Cancelar' }, { id: 'si', texto: 'Borrar', tipo: 'peligro' }]);
-        if (r !== 'si') return;
+        if (c !== 'si') return;
+        const r = await pedir(`${API}?todos=1`, { method: 'DELETE' });
+        if (!r.ok) { aviso(r.error, 'error', 4500); return; }
         map.closePopup();
         grupo.clearLayers();
         st.eventos = [];
@@ -160,13 +201,18 @@
     L.DomEvent.disableClickPropagation(caja);
     L.DomEvent.disableScrollPropagation(caja);
 
-    function abrirFormulario() {
+    // Sin argumento: nuevo evento con la zona dibujada. Con un evento: editar sus datos (no la zona).
+    function abrirFormulario(ev) {
         st.formulario = true;
-        const ahora = new Date();
-        form.nombre.value = '';
-        form.fecha.value = textoFecha(ahora).slice(0, 10);
-        form.hora.value = textoFecha(ahora).slice(11);
-        form.horas.value = 2;
+        st.editando = ev || null;
+        const ref = ev ? ev.inicio : new Date();
+        form.nombre.value = ev ? ev.nombre : '';
+        form.fecha.value = textoFecha(ref).slice(0, 10);
+        form.hora.value = textoFecha(ref).slice(11);
+        form.horas.value = ev ? ev.duracion : 2;
+        if (ev) st.nivelNuevo = ev.nivel;
+        $('#v3-fe-titulo').textContent = ev ? 'Editar evento' : 'Nuevo evento';
+        form.querySelector('[type="submit"]').textContent = ev ? 'Guardar cambios' : 'Crear evento';
         errorEl.hidden = true;
         window.v3PintarNiveles($('#v3-fe-niveles'), st.nivelNuevo, n => { st.nivelNuevo = n; });
         caja.hidden = false;
@@ -175,24 +221,40 @@
     }
     function cerrarFormulario() {
         st.formulario = false;
+        st.editando = null;
         caja.hidden = true;
         pintarBanda();
+    }
+    function editar(ev) {
+        if (!esAdmin()) return;
+        abrirFormulario(ev);
     }
     function error(campo, texto) {
         errorEl.textContent = texto;
         errorEl.hidden = false;
         if (campo) campo.focus();
     }
-    form.addEventListener('submit', e => {
+    let enviando = false;
+    form.addEventListener('submit', async e => {
         e.preventDefault();
+        if (enviando) return;
         const nombre = form.nombre.value.trim(), horas = parseFloat(String(form.horas.value).replace(',', '.'));
         if (!nombre) return error(form.nombre, 'Escribe un nombre para el evento.');
         if (!form.fecha.value) return error(form.fecha, 'Elige la fecha del evento.');
         const inicio = new Date(`${form.fecha.value}T${form.hora.value || '00:00'}:00`);
         if (isNaN(inicio)) return error(form.hora, 'La fecha o la hora no son válidas.');
         if (!(horas > 0) || horas > 720) return error(form.horas, 'La duración debe estar entre 0,5 y 720 horas.');
-        if (st.vertices.length < 3) return error(null, 'La zona necesita al menos 3 vértices.');
-        const ev = crearEvento({ nombre, inicio, duracion: horas, nivel: st.nivelNuevo, vertices: st.vertices.slice() });
+        const editando = st.editando;
+        if (!editando && st.vertices.length < 3) return error(null, 'La zona necesita al menos 3 vértices.');
+        const datos = { nombre, inicio: textoFecha(inicio), duracion: horas, nivel: st.nivelNuevo };
+        enviando = true;
+        const r = editando
+            ? await pedir(`${API}/${editando.id}`, { method: 'PATCH', body: JSON.stringify(datos) })
+            : await pedir(API, { method: 'POST', body: JSON.stringify(Object.assign(datos, { vertices: st.vertices.slice() })) });
+        enviando = false;
+        if (!r.ok) return error(null, r.error);
+        const ev = ponerEvento(r.evento);
+        if (editando) { cerrarFormulario(); aviso(`Evento «${nombre}» guardado`); return; }
         descartarDibujo();
         pintarBanda();
         const cuando = activo(ev, new Date()) ? 'activo ahora' : `desde el ${fmtCorto(ev.inicio)}`;
@@ -200,10 +262,13 @@
     });
     form.nombre.addEventListener('input', () => { errorEl.hidden = true; });
     caja.addEventListener('click', e => {
-        if (e.target.closest('[data-accion="cancelar-evento"]')) { descartarDibujo(); pintarBanda(); }
+        if (!e.target.closest('[data-accion="cancelar-evento"]')) return;
+        if (st.editando) cerrarFormulario(); else { descartarDibujo(); pintarBanda(); }
     });
     caja.addEventListener('keydown', e => {
-        if (e.key === 'Escape') { e.stopPropagation(); descartarDibujo(); pintarBanda(); }
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        if (st.editando) cerrarFormulario(); else { descartarDibujo(); pintarBanda(); }
     });
 
     // ── Modo Eventos ─────────────────────────────────────────────────────────
@@ -363,7 +428,8 @@
                 [{ id: 'cancelar', texto: 'Cancelar' }, { id: 'saltar', texto: 'Saltar' }, { id: 'renombrar', texto: 'Renombrar', tipo: 'principal' }]);
             if (decision !== 'saltar' && decision !== 'renombrar') return;
         }
-        let creados = 0, saltados = 0;
+        const lote = [];
+        let saltados = 0;
         for (const x of items) {
             if (usados.has(x.nombre)) {
                 if (decision === 'saltar') { saltados++; continue; }
@@ -372,13 +438,34 @@
                 x.nombre = `${x.nombre} (${i})`;
             }
             usados.add(x.nombre);
-            crearEvento(x, true);
-            creados++;
+            lote.push({ nombre: x.nombre, inicio: textoFecha(x.inicio), duracion: Math.min(720, x.duracion), nivel: x.nivel, vertices: x.vertices });
         }
+        if (!lote.length) { aviso('No queda ningún evento que importar', 'warning'); return; }
+        const res = await pedir(API, { method: 'POST', body: JSON.stringify({ eventos: lote }) });
+        if (!res.ok) { aviso(res.error, 'error', 4500); return; }
+        res.eventos.forEach(d => ponerEvento(d, true));
         cambiado();
-        aviso(`${creados} evento(s) importado(s)` + (saltados ? ` · ${saltados} saltado(s) por nombre repetido` : ''), 'info', 4000);
+        aviso(`${res.eventos.length} evento(s) importado(s)` + (saltados ? ` · ${saltados} saltado(s) por nombre repetido` : ''), 'info', 4000);
     });
+
+    // ── Tiempo real: los cambios de otros (y los propios) llegan por socket ──
+    function engancharSocket() {
+        const s = window.v3Socket;
+        if (!s || s._v3Eventos) return !!s;
+        s._v3Eventos = true;
+        s.on('evento_nuevo', d => { if (d && d.id) ponerEvento(d); });
+        s.on('evento_actualizado', d => { if (d && d.id) ponerEvento(d); });
+        s.on('evento_eliminado', d => { if (d) quitarEvento(d.id); });
+        s.on('eventos_vaciados', () => { grupo.clearLayers(); st.eventos = []; map.closePopup(); cambiado(); });
+        s.on('connect', cargar);                       // tras reconectar: estado al día
+        return true;
+    }
+    if (!engancharSocket()) {
+        let intentos = 0;
+        const t = setInterval(() => { if (engancharSocket() || ++intentos > 40) clearInterval(t); }, 250);
+    }
 
     pintarCapa();
     pintarLista();
+    cargar();
 })();

@@ -4,6 +4,7 @@ Blueprint de páginas HTML principales (escritorio y móvil) y service worker.
 Extraído de app.py como parte de la reorganización en blueprints (paso 9/9).
 """
 import os
+import re
 from datetime import datetime
 from functools import wraps
 
@@ -131,7 +132,7 @@ def escritorio_v3():
     """Escritorio v3. /v3?capa=…&sel=… abre el mapa con esa capa y selección.
     Enlace de ruta compartida: /v3?o=lat,lon&d=lat,lon&v=coche|camion|pie&e=1&eo=vgs
     &t=salir|llegar&h=AAAA-MM-DDTHH:MM (hora local de Europe/Madrid, sin zona)."""
-    params = {k: request.args.get(k, '')[:200] for k in ('capa', 'sel') if request.args.get(k)}
+    params = _capa_y_seleccion(request.args)
     ruta, invalidos = _ruta_compartida(request.args)
     if ruta:
         params['ruta'] = ruta
@@ -187,6 +188,35 @@ def _ruta_compartida(args):
     return ruta, invalidos
 
 
+MAX_SEL_ENLACE = 200
+_RE_CAPA = re.compile(r'^[a-z_]{1,40}$')
+
+
+def _capa_y_seleccion(args):
+    """?capa=<id>&sel=fid,fid… (enlaces de /tabla). La capa solo con [a-z_]; la
+    selección, hasta MAX_SEL_ENLACE enteros. Lo que no cumple se descarta y se avisa."""
+    params = {}
+    capa = args.get('capa', '')
+    if capa:
+        if _RE_CAPA.match(capa):
+            params['capa'] = capa
+        else:
+            params['capa_invalida'] = True
+    sel = args.get('sel', '')
+    if sel and 'capa' in params:
+        trozos = sel[:4000].split(',')
+        fids = []
+        for t in trozos:
+            t = t.strip()
+            if t.isdigit() and len(t) <= 12:
+                fids.append(int(t))
+        if fids:
+            params['sel'] = fids[:MAX_SEL_ENLACE]
+        if len(fids) != len(trozos) or len(fids) > MAX_SEL_ENLACE:
+            params['sel_recortada'] = True
+    return params
+
+
 @paginas_bp.route('/acceso')
 def acceso_v3():
     """Página de acceso v3 (iniciar sesión, crear cuenta o entrar como invitado)."""
@@ -198,7 +228,12 @@ def acceso_v3():
 @pagina_v3_con_invitado
 def tabla_v3():
     """Tabla de atributos v3 (?capa=…&filtro=…). Invitado y registrado: solo lectura."""
-    params = {k: request.args.get(k, '')[:500] for k in ('capa', 'filtro') if request.args.get(k)}
+    params = {}
+    if _RE_CAPA.match(request.args.get('capa', '')):
+        params['capa'] = request.args['capa']
+    filtro = request.args.get('filtro', '')
+    if filtro and len(filtro) <= 500:
+        params['filtro'] = filtro
     ctx = _contexto_v3()
     return render_template('v3/tabla.html', v3_params=params,
                            v3_solo_lectura=ctx['v3_sesion']['rol'] != 'admin', **ctx)

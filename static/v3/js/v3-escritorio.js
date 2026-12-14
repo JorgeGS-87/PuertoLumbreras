@@ -401,20 +401,55 @@
     // /v3#historial (enlace «Ver mi historial» de Mi cuenta en otras páginas)
     if (location.hash === '#historial') setTimeout(() => abrirPanel('historial'), 0);
     const params = (window.GEORUTA_V3 && window.GEORUTA_V3.params) || {};
-    estado.seleccionPendiente = params.sel || null;      // la selección se aplica con /tabla (fase 6)
-    if (params.capa === 'vias' || params.capa === 'puntos') {
-        const clave = params.capa === 'vias' ? 'currentViasGeoJSON' : 'currentPuntosGeoJSON';
-        let intentos = 0;
-        const t = setInterval(() => {
-            const geo = window[clave];
-            if (geo && geo.features && geo.features.length) {
-                clearInterval(t);
-                try { map.fitBounds(L.geoJSON(geo).getBounds(), { padding: [40, 40] }); } catch (_) { /* geometría vacía */ }
-            } else if (++intentos > 60) clearInterval(t);
-        }, 250);
-    } else if (params.capa) {
-        aviso(`Capa «${params.capa}» no disponible en el mapa`, 'warning');
+    if (params.capa_invalida) aviso('El enlace lleva una capa no válida', 'warning', 4500);
+    if (params.capa) mostrarEnlaceCapa(params.capa === 'puntos' ? 'pois' : params.capa, params.sel || [], params.sel_recortada);
+
+    // /v3?capa=<id>&sel=fid,fid… (enlaces de /tabla, fase 6a): se piden los objetos a
+    // /api/tabla/capas/<id> (con el rol de quien abre el enlace), se resaltan en amarillo
+    // y se encuadran. Sin sel, se encuadra la capa entera. El popup permite quitar el resalte.
+    async function mostrarEnlaceCapa(capa, fids, recortada) {
+        let r, d = {};
+        try {
+            r = await fetch(`/api/tabla/capas/${encodeURIComponent(capa)}`, { credentials: 'same-origin' });
+            d = await r.json().catch(() => ({}));
+        } catch (_) { r = null; }
+        if (!r || !r.ok) { aviso((d && d.error) || `Capa «${capa}» no disponible en el mapa`, 'warning', 5000); return; }
+        const nombre = (d.capa && d.capa.nombre) || capa;
+        const pedidos = new Set(fids);
+        const elegidos = fids.length ? d.features.filter(f => pedidos.has(f.id)) : d.features;
+        if (!elegidos.length) { aviso(`Los objetos del enlace ya no están en «${nombre}»`, 'warning', 5000); return; }
+        if (!map.getPane('v3Enlace')) map.createPane('v3Enlace').style.zIndex = 640;
+        const grupo = L.layerGroup().addTo(map);
+        const quitar = () => { map.closePopup(); map.removeLayer(grupo); };
+        const popupDe = f => {
+            const div = document.createElement('div');
+            div.className = 'v3-pop';
+            const filas = Object.entries(f.properties).filter(([, v]) => v !== null && v !== '').slice(0, 12)
+                .map(([k, v]) => `<dt>${escapar(k)}</dt><dd>${escapar(v)}</dd>`).join('');
+            div.innerHTML = `<div class="v3-pop-cab"><strong>${escapar(nombre)}</strong><span>fid ${escapar(f.id)}</span></div>
+                <dl class="v3-pop-datos">${filas}</dl>
+                <div class="v3-pop-acciones"><button type="button" data-accion="quitar-enlace">Quitar resaltado</button></div>`;
+            div.addEventListener('click', e => { if (e.target.closest('[data-accion="quitar-enlace"]')) quitar(); });
+            return div;
+        };
+        const comun = { pane: 'v3Enlace' };
+        L.geoJSON(elegidos, {
+            style: f => (/Polygon/.test(f.geometry && f.geometry.type)
+                ? Object.assign({ color: '#121417', weight: 3, fillColor: '#facc15', fillOpacity: 0.4 }, comun)
+                : Object.assign({ color: '#121417', weight: 9, opacity: 0.85 }, comun)),
+            pointToLayer: (f, ll) => L.circleMarker(ll, Object.assign({ radius: 9, color: '#121417', weight: 3, fillColor: '#facc15', fillOpacity: 1 }, comun)),
+            onEachFeature: (f, c) => c.bindPopup(() => popupDe(f), { className: 'v3-popup', minWidth: 220, maxWidth: 300 }),
+        }).addTo(grupo);
+        L.geoJSON(elegidos.filter(f => f.geometry && /LineString/.test(f.geometry.type)), {
+            style: () => Object.assign({ color: '#facc15', weight: 5 }, comun),
+            onEachFeature: (f, c) => c.bindPopup(() => popupDe(f), { className: 'v3-popup', minWidth: 220, maxWidth: 300 }),
+        }).addTo(grupo);
+        try { map.fitBounds(L.geoJSON(elegidos).getBounds(), { padding: [60, 60], maxZoom: 18 }); } catch (_) { /* geometría vacía */ }
+        const n = fids.length ? elegidos.length : 0;
+        aviso(n ? `${n} objeto(s) de «${nombre}» resaltados` + (recortada ? ' (el enlace traía más o alguno no válido)' : '')
+            : `Capa «${nombre}» encuadrada`, 'info', 4000);
+        window.v3EnlaceCapa = { capa, fids: elegidos.map(f => f.id), quitar };
     }
 
-    console.info('[v3] Escritorio listo (fase 4)');
+    console.info('[v3] Escritorio listo (fase 6a)');
 })();

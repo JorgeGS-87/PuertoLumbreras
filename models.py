@@ -54,6 +54,25 @@ class ObstaculoCompartido(db.Model):
     modificado_por = db.Column(db.String(64), nullable=True)    # último cambio (None: sin cambios desde que se creó)
 
 
+class EventoCompartido(db.Model):
+    """Evento (zona con horario) guardado en el servidor: lo crea el admin, lo ven
+    todos y cuenta en las rutas de todos (v3). La v1 sigue con sus eventos locales.
+    vertices_json: [[lat, lon], ...] en EPSG:4258. inicio: hora local de
+    Europe/Madrid 'AAAA-MM-DDTHH:MM' (como el resto de horarios de la v3)."""
+    __tablename__ = 'eventos_compartidos'
+
+    id             = db.Column(db.Integer,     primary_key=True)
+    nombre         = db.Column(db.String(120), nullable=False)
+    vertices_json  = db.Column(db.Text,        nullable=False)
+    inicio         = db.Column(db.String(16),  nullable=False)
+    duracion_h     = db.Column(db.Float,       nullable=False)
+    nivel          = db.Column(db.Integer,     nullable=False, default=1)
+    autor          = db.Column(db.String(64),  nullable=False)
+    creado_en      = db.Column(db.DateTime,    default=datetime.utcnow)
+    modificado_en  = db.Column(db.DateTime,    nullable=True)
+    modificado_por = db.Column(db.String(64),  nullable=True)
+
+
 def migrar_esquema():
     """Añade a una base de datos ya existente las columnas nuevas que
     db.create_all() no crea (solo crea tablas que faltan). Idempotente: se

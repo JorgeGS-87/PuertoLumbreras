@@ -774,9 +774,6 @@ V3 - FASE 3: OBSTÁCULOS Y EVENTOS (14/12/2026)
 [NOTA]   Bug de la v1 (no tocado): si se cierra la pestaña con la capa
          compartida activa se pierden los privados sin guardar. En la v3 se
          guardan aparte y no se pierden.
-[PENDIENTE] PRIORITARIO: guardar los eventos en el servidor. Los crea el
-         admin y afectan a las rutas de todos; hoy viven en la memoria del
-         navegador del admin (como en la v1) y solo cuentan en sus rutas.
 
 ========================================================================
 V3 - FASE 4: CAPAS, MOMENTO, HISTORIAL Y AYUDA (14/12/2026)
@@ -949,3 +946,71 @@ V3 - FASE 5: ACCESO Y USUARIOS (14/12/2026)
 [NOTA]   La actividad "en línea" está en memoria del proceso: con varios
          procesos (gunicorn con workers) habría que llevarla a un almacén
          común.
+
+========================================================================
+V3 - FASE 6A: TABLA (CONSULTA Y EXPORTAR) (14/12/2026)
+========================================================================
+[HECHO]  Eventos en el servidor (v3). Tabla eventos_compartidos (SQLite,
+         como obstaculos_compartidos) con autor, último cambio y quién lo
+         hizo. API /api/eventos-compartidos: GET para todos; POST (uno o
+         lote de hasta 200, todo o nada), PATCH, DELETE y DELETE ?todos=1
+         solo admin. Validación de zona, vértices (3-500), inicio, duración
+         (hasta 720 h) y nivel 1-3. Aviso por socket a todos (nuevo,
+         actualizado, eliminado, vaciados). En /v3 el panel de eventos lee
+         del servidor, el admin puede editarlos y borrar pide confirmación
+         ("se borra para todos los usuarios"). Afectan a las rutas de todos.
+         La v1 sigue igual (eventos en el navegador del admin).
+[HECHO]  /tabla (escritorio SIG de solo lectura): capas Vías, Puntos de
+         interés, Obstáculos compartidos, Mis obstáculos (solo lectura,
+         separados de los compartidos) y Eventos. Invitado: vías, POIs y
+         eventos; obstáculos solo registrados y admin (también en la API,
+         403). Tabla virtual (2090 filas sin atascos), orden por columna,
+         selección por clic, Ctrl, Mayús y en el mapa, invertir, mover
+         seleccionados arriba, zoom a la selección, identificar, escala y
+         coordenadas en la barra de estado. Mapas base OSM, PNOA o ninguno.
+[HECHO]  Expresiones estilo QGIS con analizador propio (sin eval ni SQL):
+         campos, textos, números, NULL, comparaciones, LIKE/ILIKE, IN,
+         IS NULL, AND/OR/NOT, aritmética, ||, lower/upper/length/abs/round/
+         coalesce, $id/$length/$area (en EPSG:25830). Errores con posición.
+         Un solo diálogo de selección (expresión o localización: distancia,
+         intersecan, dentro, contienen, tocan) con modos nueva, añadir,
+         quitar y dentro de la actual. Filtro de tabla: todos, seleccionados,
+         visibles en el mapa o expresión.
+[HECHO]  Exportar Todo / Filtrado / Selección en GeoPackage, GeoJSON,
+         Shapefile (zip), KML y CSV, y "Proyecto para QGIS": un .gpkg con
+         todas las capas visibles, estilos por defecto (layer_styles con la
+         simbología de la web), metadatos QMD (título, resumen, licencia) y
+         el proyecto incrustado (qgis_projects), en EPSG:4258.
+[HECHO]  Compartir: enlaces /tabla?capa=&filtro= y /v3?capa=&sel= (hasta
+         200 objetos). En /v3 el enlace resalta los objetos en amarillo con
+         su ficha y botón para quitar el resaltado.
+[VERIFICADO] pytest: 339 passed (51 de expresiones, eventos compartidos,
+         43 de tabla incluida una comprobación con QGIS 3.34 real que abre
+         el proyecto exportado: capas válidas, estilos categorizados 24/6/3,
+         metadatos). Playwright: selección por fila/Ctrl/Mayús/mapa,
+         identificar, expresión con error y con campos (155 → quitar 76),
+         27 POIs a ≤20 m de una vía, filtros, las 5 descargas y el proyecto
+         (QGIS lo abre bien), enlaces abiertos por luis, enlaces no válidos,
+         invitado (sin obstáculos, 403), evento creado por el admin que
+         llega por socket a luis y al invitado y entra en sus rutas, edición
+         y borrado en directo, luis no puede borrar (403). /, /v2.0, /v2.1
+         → 200. 0 errores JS.
+[NOTA]   Decisión C (ediciones en DB/capas/*.gpkg, con carga desde los zip
+         de static/data si falta) va en la fase 6b junto con la edición.
+         Revisado: sincronizar_db.py solo escribe en DB/originales, no
+         choca. En la 6a la tabla lee los zip de static/data (no lo subido
+         en la v1) con fid estables, los mismos que tendrá el gpkg.
+[NOTA]   La Z (siempre 0) de vías y POIs se descarta. A la vía sin fid_ se
+         le da el siguiente libre (6867).
+[NOTA]   SRC: todo se sirve y exporta en EPSG:4258; los cálculos métricos en
+         EPSG:25830. KML y GeoJSON se escriben en 4326 (lo exige su norma).
+[NOTA]   El proyecto incrustado apunta al .gpkg por nombre relativo: si se
+         renombra el archivo, el proyecto no encuentra las capas, pero cada
+         capa sigue teniendo su estilo por defecto.
+[NOTA]   Shapefile: nombres de campo recortados a 10 caracteres; la descarga
+         avisa de los cambios (p. ej. modificado_por → modificado).
+[NOTA]   Los mapas base de CARTO sin clave salen con marca de agua: /tabla
+         usa OpenStreetMap por defecto.
+[PENDIENTE] Fase 6b: importar, editar (copias en backups/, reconstruir el
+         grafo, deshacer), geoprocesos con resultado persistente en
+         DB/capas y la decisión C.
