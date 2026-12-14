@@ -18,6 +18,10 @@
  * compartida) y los eventos (v3EventosRuta) van en la petición; al cambiar
  * cualquiera ('v3:incidencias') la ruta se recalcula sola. Los ocultos con su
  * chip siguen contando y la tarjeta lo indica («incluye N ocultos»).
+ *
+ * Fase 4: window.v3RutaReloj (leer/fijar la salida; evento 'v3:reloj') une la
+ * hora de Cómo llegar con Momento; evento 'v3:ruta' con la ruta calculada (o null)
+ * para el historial; window.v3RutaCargar(cfg) repite una ruta del historial.
  */
 (function () {
     'use strict';
@@ -268,10 +272,30 @@
             st.fecha = textoFecha(ahora).slice(0, 10);
         }
         pintarControles();
+        avisarReloj();
         programar();
     });
-    $('#v3-hora').addEventListener('change', e => { st.hora = e.target.value; programar(); });
-    $('#v3-fecha').addEventListener('change', e => { st.fecha = e.target.value; programar(); });
+    $('#v3-hora').addEventListener('change', e => { st.hora = e.target.value; avisarReloj(); programar(); });
+    $('#v3-fecha').addEventListener('change', e => { st.fecha = e.target.value; avisarReloj(); programar(); });
+
+    // ── Reloj único (fase 4): la salida de Cómo llegar es también la hora de Momento ──
+    // v3-momento.js lee y cambia la hora con window.v3RutaReloj y escucha 'v3:reloj'.
+    function avisarReloj() {
+        document.dispatchEvent(new CustomEvent('v3:reloj', { detail: window.v3RutaReloj.leer() }));
+    }
+    window.v3RutaReloj = {
+        // { tiempo: 'ahora'|'salir'|'llegar', fecha, hora, salidaEstimada: Date|null }
+        leer: () => ({ tiempo: st.tiempo, fecha: st.fecha, hora: st.hora, salidaEstimada: st.salidaEstimada || null }),
+        fijar({ tiempo, fecha, hora }) {
+            if (tiempo) st.tiempo = tiempo;
+            if (fecha) st.fecha = fecha;
+            if (hora) st.hora = hora;
+            if (st.tiempo === 'ahora') st.salidaEstimada = null;
+            pintarControles();
+            avisarReloj();
+            programar();
+        },
+    };
 
     // ── Cálculo ──────────────────────────────────────────────────────────────
     let temporizador = null, controlador = null, secuencia = 0;
@@ -328,6 +352,7 @@
             if (controlador) controlador.abort();
             st.rutas = []; st.ultimaClave = null; st.llegada = null;
             dibujar(); pintarResultados();
+            avisarRuta(null);
             return;
         }
         const llegar = st.tiempo === 'llegar';
@@ -366,13 +391,46 @@
             st.ultimaClave = clave;
             dibujar(true);
             pintarResultados();
+            // Con «Llegar a las», Momento usa la salida estimada
+            const antes = st.salidaEstimada ? st.salidaEstimada.getTime() : null;
+            st.salidaEstimada = llegar ? salida : null;
+            if ((st.salidaEstimada ? st.salidaEstimada.getTime() : null) !== antes) avisarReloj();
+            avisarRuta(st.rutas[0]);
         } catch (err) {
             if (err.name === 'AbortError' || id !== secuencia) return;
             st.rutas = []; st.ultimaClave = null;
             dibujar();
             estado(err.message || 'No se pudo calcular la ruta', true);
+            avisarRuta(null);
         }
     }
+
+    // Ruta calculada (o ya no hay ruta): el historial la guarda cuando lleva 3 s estable
+    function avisarRuta(r) {
+        const detalle = r ? {
+            origen: Object.assign({}, st.origen), destino: Object.assign({}, st.destino),
+            modo: st.modo, emerg: st.emerg && st.modo !== 'pie', opc: Object.assign({}, st.opc), ruta: r,
+        } : null;
+        document.dispatchEvent(new CustomEvent('v3:ruta', { detail: detalle }));
+    }
+
+    // Repetir una ruta (historial): mismos puntos, vehículo y emergencia; sale ahora
+    // (o a la hora de Momento si la simulación está activa) con los obstáculos actuales
+    window.v3RutaCargar = function (cfg) {
+        if (!cfg || !cfg.origen || !cfg.destino) return;
+        st.modo = ['coche', 'camion', 'pie'].includes(cfg.modo) ? cfg.modo : 'coche';
+        st.emerg = !!cfg.emerg && st.modo !== 'pie';
+        if (cfg.opc) st.opc = { vel: cfg.opc.vel !== false, giros: cfg.opc.giros !== false, sentido: cfg.opc.sentido !== false };
+        if (!window.estadoTemporal?.activo) { st.tiempo = 'ahora'; st.salidaEstimada = null; }
+        st.origen = null; st.destino = null;
+        if (marcaO) { grupo.removeLayer(marcaO); marcaO = null; }
+        if (marcaD) { grupo.removeLayer(marcaD); marcaD = null; }
+        if (window.v3Estado?.panel !== 'ruta') window.v3AbrirPanel?.('ruta');
+        fijarPunto('origen', cfg.origen.lat, cfg.origen.lon, cfg.origen.texto);
+        fijarPunto('destino', cfg.destino.lat, cfg.destino.lon, cfg.destino.texto);
+        pintarControles();
+        avisarReloj();
+    };
 
     // ── Dibujo de las rutas ──────────────────────────────────────────────────
     function dibujar(encuadrar) {

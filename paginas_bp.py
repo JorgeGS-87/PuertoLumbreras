@@ -3,6 +3,7 @@ paginas_bp.py
 Blueprint de páginas HTML principales (escritorio y móvil) y service worker.
 Extraído de app.py como parte de la reorganización en blueprints (paso 9/9).
 """
+import os
 from datetime import datetime
 from functools import wraps
 
@@ -132,7 +133,10 @@ def escritorio_v3():
         params['ruta'] = ruta
     if invalidos:
         params['ruta_invalidos'] = invalidos
-    return render_template('v3/escritorio.html', v3_params=params, **_contexto_v3())
+    # Créditos: la atribución de TomTom solo se muestra si el tráfico real está activo
+    tomtom = (os.environ.get('TRAFICO_PROVEEDOR', '').lower() == 'tomtom'
+              and bool(os.environ.get('TOMTOM_API_KEY', '').strip()))
+    return render_template('v3/escritorio.html', v3_params=params, v3_tomtom=tomtom, **_contexto_v3())
 
 
 def _ruta_compartida(args):

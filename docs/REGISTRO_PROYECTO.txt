@@ -777,3 +777,95 @@ V3 - FASE 3: OBSTÁCULOS Y EVENTOS (14/12/2026)
 [PENDIENTE] PRIORITARIO: guardar los eventos en el servidor. Los crea el
          admin y afectan a las rutas de todos; hoy viven en la memoria del
          navegador del admin (como en la v1) y solo cuentan en sus rutas.
+
+========================================================================
+V3 - FASE 4: CAPAS, MOMENTO, HISTORIAL Y AYUDA (14/12/2026)
+========================================================================
+[HECHO]  Socket: X-Forwarded-Host solo se tiene en cuenta si la conexión
+         viene de 127.0.0.1 / ::1 (cloudflared en la misma máquina). Desde
+         cualquier otra IP el origen se compara solo con Host
+         (extensions.py, _PROXIES_LOCALES). Test en test_capa_compartida.py.
+[HECHO]  Panel Capas (static/v3/js/v3-capas.js): casillas de Vías, Puntos,
+         Obstáculos y Eventos (estas dos sincronizadas con los chips del
+         mapa), recuentos, enlace "Tabla" a /tabla?capa=…, leyenda de
+         categorías de POI con los colores del mapa, leyenda de vías con los
+         colores reales de simbologiaVias (solo los tipos presentes + Otras),
+         "Colorear por atributo…" y Restablecer (recolorViasByAttribute de
+         la v1). Con Momento activo la leyenda pasa a la de congestión.
+         Admin: Cargar vías (POST /api/cargar-vias) y Configurar campos
+         (mismas validaciones que la v1). Registrado y admin: Colocar POI
+         (modo del mapa, dirección por /api/portal-por-coordenadas,
+         /api/añadir-poi, tipos de la v1 + los propios); popup de POI con
+         Eliminar en los añadidos a mano.
+[HECHO]  Panel Momento (v3-momento.js, v3-momento-reglas.js): las 7
+         categorías que calcula time.js, con horario y días generados desde
+         PERIODOS_CRITICOS e intensidad (Alta/Media/Baja) en el momento
+         elegido. Un solo reloj con Cómo llegar (window.v3RutaReloj, evento
+         'v3:reloj'): cambiar la hora en un sitio la cambia en el otro; con
+         "Llegar a las" Momento usa la salida estimada. Con la simulación
+         activa la petición de ruta lleva pesos[].factor_momento (como v1) y
+         hay una píldora sobre el mapa para volver o desactivar. Admin:
+         Editar calendario (POST /api/calendario).
+[HECHO]  Solo en v3: Momento respeta el calendario. Colegios solo en días
+         lectivos, oficinas solo en laborables y un festivo entre semana
+         cuenta como domingo (iglesias, ocio, monumentos de domingo). Se usa
+         el tipo de día de calendar-manager.js (tiposDia). Test
+         tests/test_momento_reglas.py (Deno): misma hora en lectivo y en
+         festivo → factor de colegios 1,6 frente a 1.
+[HECHO]  time.js (compartido) con guardas: solo si existe
+         window.momentoCategoriaPermitida se filtran categorías y solo si
+         existe window.onSimulacionTemporalAplicada se cambia el aviso final.
+         En /, /v2.0 y /v2.1 no existen → comportamiento idéntico.
+[HECHO]  Historial (v3-historial.js): guarda una vez por combinación
+         (origen, destino, vehículo, emergencia) tras 3 s de ruta estable,
+         sin repetir la última. Mismo formato de la v1 en la BD; el vehículo
+         real y las opciones van en geojson_ruta.properties.georuta.
+         GET /api/historial añade origen_nombre/destino_nombre: calle y
+         número del portal más cercano (≤ 60 m) cuando la etiqueta son
+         coordenadas (no reescribe la BD). Clic → repite la ruta con su
+         vehículo y emergencia; borrar una o todas; invitado: invitación a
+         entrar. Mi cuenta: enlace "Ver mi historial".
+[HECHO]  Ayuda (v3-ayuda.js): Inicio (el tutorial abre el de la v1 en otra
+         pestaña de momento), Documentación (4 anexos .pptx, URLs WMS/WFS con
+         el origen real y botón Copiar, tabla de capas), Contacto (correo que
+         ya publica la v1) y Créditos (4 logos oscuros, leyenda AEI literal,
+         Twin-ER y atribuciones; TomTom solo si TRAFICO_PROVEEDOR=tomtom y
+         hay clave). Accesos también desde el menú ☰.
+[HECHO]  tests/test_v3_paneles.py (21 tests): historial por rol y usuario,
+         nombres de calle, formato v1 + georuta, permisos de calendario,
+         cargar vías y POI, créditos y TomTom condicional, anexos y logos.
+[VERIFICADO] pytest: 178 passed.
+[VERIFICADO] Playwright (servidor de prueba con copia de la BD, 5055):
+         Capas: colores de la leyenda = colores del mapa; casillas ↔ chips;
+         colorear y restablecer; botones por rol (admin 3, registrado solo
+         POI, invitado ninguno). Momento: lunes 14/12 8:30 → colegios y
+         oficinas Alta; martes 8/12 (festivo) → "Sin clase"/"No laborable";
+         marcar 14/12 festivo en el calendario → colegios sin clase, y
+         volver por defecto. Ruta con factor_momento al activar y sin él al
+         desactivar desde la píldora; hora cambiada en Cómo llegar → Momento
+         la sigue. Historial: 0 a 1,5 s, 1 a 4 s; camión+emergencia → 2;
+         cambios < 3 s y combinación ya guardada → no duplica; nombres de
+         calle; repetir trae camión + emergencia. POI: crear, popup,
+         eliminar. Ayuda: 4 pptx 200, logos cargados, OGC con el origen
+         real, portapapeles. /, /v2.0, /v2.1 sin errores. 0 errores JS.
+[NOTA]   Discrepancias de la v1 encontradas (no tocadas):
+         - Momento muestra 4 categorías pero time.js aplica 7 (también
+           iglesias, ocio, monumentos).
+         - Horarios del texto ≠ código: Colegios texto 17-18 / código
+           17-17:30; Oficinas texto 8-9 y 18-19 / código 7:30-9 y 18-19:30.
+           La v3 genera el texto desde el código.
+         - rutas_bp.py tiene su propia copia de PERIODOS_CRITICOS con 4
+           categorías que no se usa (la v1 envía momento_activo: false y los
+           factores van en pesos).
+         - El historial de la v1 guarda coordenadas como etiquetas y, con
+           emergencia, vehiculo='emergencia' pierde si era coche o camión.
+         - Limitación conocida: en la v1 Momento no respeta el calendario
+           (colegios con clase en festivos, etc.).
+         - Calendario: por defecto (_esDefecto) el fin de semana es [] pero
+           tiposDia() devuelve ['festivo'].
+         - Contacto: "de la Tecnologías" (errata; la v3 pone "de las").
+         - Chips Colegios/Farmacias con colores distintos a los de sus
+           puntos en el mapa.
+[NOTA]   La ruta solo se recalcula con Cómo llegar abierto (como en la
+         fase 3); al volver al panel se recalcula con el Momento vigente.
+[PENDIENTE] Tutorial propio de la v3 (hoy abre el de la v1).

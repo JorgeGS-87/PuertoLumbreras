@@ -269,9 +269,16 @@ def test_origen_socket(monkeypatch):
     assert not ok('https://malo.example', env)
     tunel = {'HTTP_HOST': 'abc.trycloudflare.com'}
     assert ok('https://abc.trycloudflare.com', tunel)            # el túnel conserva el Host
-    assert ok('https://abc.trycloudflare.com', {'HTTP_HOST': 'localhost:5000',
-                                                'HTTP_X_FORWARDED_HOST': 'abc.trycloudflare.com'})
     assert not ok('https://otro.trycloudflare.com', tunel)
+    # X-Forwarded-Host solo se cree si la conexión viene de la propia máquina (cloudflared)
+    for ip in ('127.0.0.1', '::1', '::ffff:127.0.0.1'):
+        assert ok('https://abc.trycloudflare.com', {'HTTP_HOST': 'localhost:5000', 'REMOTE_ADDR': ip,
+                                                    'HTTP_X_FORWARDED_HOST': 'abc.trycloudflare.com'})
+    for ip in ('192.168.1.20', '10.0.0.5', ''):
+        assert not ok('https://abc.trycloudflare.com', {'HTTP_HOST': 'localhost:5000', 'REMOTE_ADDR': ip,
+                                                        'HTTP_X_FORWARDED_HOST': 'abc.trycloudflare.com'})
+    assert not ok('https://otro.trycloudflare.com', {'HTTP_HOST': 'abc.trycloudflare.com', 'REMOTE_ADDR': '127.0.0.1',
+                                                     'HTTP_X_FORWARDED_HOST': 'abc.trycloudflare.com'})
     monkeypatch.setenv('SOCKETIO_ORIGENES', 'https://georuta.ejemplo.es/, https://otra.ejemplo.es')
     assert ok('https://georuta.ejemplo.es', env) and ok('https://otra.ejemplo.es', env)
 

@@ -5,10 +5,13 @@ sesión privada de obstáculos.
 Extraído de app.py como parte de la reorganización en blueprints (paso 7/9).
 """
 import json
+import re
 from datetime import datetime
 
+import numpy as np
 from flask import Blueprint, jsonify, request, session
 
+import state
 from extensions import db
 from models import HistorialRuta, SesionObstaculos
 
@@ -17,6 +20,60 @@ historial_bp = Blueprint('historial_bp', __name__)
 
 def _no_autorizado():
     return not session.get('autenticado') or session.get('rol') == 'invitado'
+
+
+# ── Nombres de calle para etiquetas antiguas ("37.56123, -1.81234") ─────────
+# La v1 guarda las coordenadas como etiqueta. Al leer el historial se añade
+# origen_nombre / destino_nombre con el portal más cercano (no se reescribe la BD).
+_RE_COORDS = re.compile(r'^\s*-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?\s*$')
+_RADIO_NOMBRE_M = 60
+_portales_np = {'gdf': None, 'lat': None, 'lon': None}
+
+
+def _arrays_portales():
+    gdf = state.portales_gdf
+    if gdf is None or len(gdf) == 0:
+        return None
+    if _portales_np['gdf'] is not gdf:             # capa recargada: rehacer los arrays
+        _portales_np.update(gdf=gdf, lat=gdf.geometry.y.to_numpy(), lon=gdf.geometry.x.to_numpy())
+    return _portales_np['lat'], _portales_np['lon']
+
+
+def _valido(v):
+    return v is not None and str(v).strip() not in ('', 'None', 'nan')
+
+
+def _titulo(texto):
+    """'CALLE MAYOR' → 'Calle Mayor' (como el buscador de la v3)."""
+    return re.sub(r'(^|[\s(/-])(\w)', lambda m: m.group(1) + m.group(2).upper(), texto.lower())
+
+
+def nombre_calle_cercana(lat, lon, radio_m=_RADIO_NOMBRE_M):
+    """'Calle Mayor, 10' del portal más cercano a (lat, lon), o None si no hay
+    portales cargados o el más cercano está a más de radio_m metros."""
+    arrays = _arrays_portales()
+    if arrays is None or lat is None or lon is None:
+        return None
+    plat, plon = arrays
+    dy = (plat - lat) * 111320.0
+    dx = (plon - lon) * 111320.0 * np.cos(np.radians(lat))
+    d2 = dx * dx + dy * dy
+    i = int(np.argmin(d2))
+    if d2[i] > radio_m * radio_m:
+        return None
+    fila = state.portales_gdf.iloc[i]
+    via = ' '.join(str(fila.get(c)) for c in ('tipo_vial', 'nombre_via') if _valido(fila.get(c)))
+    if not via:
+        return None
+    numero = re.sub(r'\.0$', '', str(fila.get('numero'))) if _valido(fila.get('numero')) else ''
+    return _titulo(via) + (f', {numero}' if numero else '')
+
+
+def _nombre_para(etiqueta, lat, lon):
+    """Nombre legible: la etiqueta si ya lo es; si son coordenadas, la calle más cercana."""
+    if etiqueta and not _RE_COORDS.match(etiqueta):
+        return etiqueta
+    return nombre_calle_cercana(lat, lon) or etiqueta or None
 
 
 # ==================== HISTORIAL DE RUTAS ====================
@@ -45,6 +102,9 @@ def api_historial_obtener():
             'origen_coords':  [r.origen_lat, r.origen_lng] if r.origen_lat else None,
             'destino_coords': [r.destino_lat, r.destino_lng] if r.destino_lat else None,
             'geojson_ruta':   json.loads(r.geojson_ruta) if r.geojson_ruta else None,
+            # Campos añadidos para la v3 (la v1 no los usa)
+            'origen_nombre':  _nombre_para(r.origen_label, r.origen_lat, r.origen_lng),
+            'destino_nombre': _nombre_para(r.destino_label, r.destino_lat, r.destino_lng),
         }
         for r in rutas
     ]})

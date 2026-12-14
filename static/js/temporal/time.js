@@ -198,6 +198,10 @@ function aplicarSimulacionTemporal() {
 
         for (const [tipo, config] of Object.entries(PERIODOS_CRITICOS)) {
             if (!config.dias.includes(estadoTemporal.dia)) continue;
+            // Solo v3: la categoría también depende del tipo de día del calendario
+            // (colegios solo en lectivos, oficinas solo en laborables…). v1 no lo define.
+            if (typeof window.momentoCategoriaPermitida === 'function' &&
+                !window.momentoCategoriaPermitida(tipo, config)) continue;
             const horarioActivo = config.horarios.find(h =>
                 estadoTemporal.hora >= h.inicio && estadoTemporal.hora <= h.fin
             );
@@ -377,10 +381,16 @@ function aplicarSimulacionTemporal() {
             const { dia, hora } = estadoTemporal;
             const hh = Math.floor(hora);
             const mm = Math.round((hora % 1) * 60).toString().padStart(2, '0');
-            showNotification(
-                `Simulación activa: ${obtenerNombreDiaCompleto(dia)} ${hh}:${mm}h — ${puntosAfectados} POIs, ${viasDirectas} vías congestionadas + ${viasPropagadas} adyacentes`,
-                'success'
-            );
+            // v3: avisa ella misma (y recalcula la ruta) al terminar la simulación
+            if (typeof window.onSimulacionTemporalAplicada === 'function') {
+                window.onSimulacionTemporalAplicada({ puntos: puntosAfectados, viasDirectas, viasPropagadas,
+                    fuentes: puntosResaltar.map(p => ({ tipo: p.config && Object.keys(PERIODOS_CRITICOS).find(k => PERIODOS_CRITICOS[k] === p.config), nombre: p.punto.nombre })) });
+            } else {
+                showNotification(
+                    `Simulación activa: ${obtenerNombreDiaCompleto(dia)} ${hh}:${mm}h — ${puntosAfectados} POIs, ${viasDirectas} vías congestionadas + ${viasPropagadas} adyacentes`,
+                    'success'
+                );
+            }
         }, 0);
 
     }, 50);
@@ -495,7 +505,7 @@ function desactivarSimulacionTemporal() {
     const leyenda = document.getElementById('leyenda-trafico-sim');
     if (leyenda) leyenda.style.display = 'none';
     _ocultarProgresoSim();
-    showNotification('Simulación temporal desactivada', 'info');
+    if (!window._v3) showNotification('Simulación temporal desactivada', 'info');
 }
 
 // ==================== BÚSQUEDA EN CAPAS ====================

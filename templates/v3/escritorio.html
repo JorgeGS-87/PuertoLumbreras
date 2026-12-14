@@ -1,5 +1,5 @@
 {% extends 'v3/base.html' %}
-{# Escritorio v3 (fases 1-3). Diseño: docs/v3/maqueta/Main.dc.html #}
+{# Escritorio v3 (fases 1-4). Diseño: docs/v3/maqueta/Main.dc.html #}
 {% block titulo %}GeoRuta v3{% endblock %}
 {% block pagina %}escritorio{% endblock %}
 {% block css_previo %}
@@ -123,21 +123,160 @@
                     <button type="button" class="v3-pie-modo" data-modo-mapa="eventos" aria-pressed="false" data-solo-admin hidden>Evento</button>
                 </div>
             </section>
-            <section data-seccion="capas" hidden>
-                <div class="v3-pendiente">Capas, leyenda de vías y categorías con horarios: fase 4. Las vías y los puntos de interés ya se cargan en el mapa.</div>
+            <!-- Capas (fase 4) -->
+            <section data-seccion="capas" class="v3-sec" hidden>
+                <div class="v3-capas" id="v3-capas">
+                    <div class="v3-capa" data-capa="vias">
+                        <input type="checkbox" id="v3-capa-vias" checked>
+                        <i class="v3-capa-color" style="background: #c7c5bd"></i>
+                        <label for="v3-capa-vias"><strong>Vías</strong><small data-n>Cargando…</small></label>
+                        <a class="v3-capa-tabla v3-hov" href="{{ url_for('paginas_bp.tabla_v3', capa='vias') }}" target="_blank" rel="noopener">Tabla</a>
+                    </div>
+                    <div class="v3-capa" data-capa="puntos">
+                        <input type="checkbox" id="v3-capa-puntos" checked>
+                        <i class="v3-capa-color" style="background: #2563eb"></i>
+                        <label for="v3-capa-puntos"><strong>Puntos de interés</strong><small data-n>Cargando…</small></label>
+                        <a class="v3-capa-tabla v3-hov" href="{{ url_for('paginas_bp.tabla_v3', capa='puntos') }}" target="_blank" rel="noopener">Tabla</a>
+                    </div>
+                    <div class="v3-poi-cats" id="v3-poi-cats" aria-label="Categorías de puntos de interés"></div>
+                    <div class="v3-capa" data-capa="obstaculos">
+                        <input type="checkbox" id="v3-capa-obstaculos" data-chip-capa="obstaculos" checked>
+                        <i class="v3-capa-color" style="background: #ea580c"></i>
+                        <label for="v3-capa-obstaculos"><strong>Obstáculos</strong><small data-n>0</small></label>
+                        <a class="v3-capa-tabla v3-hov" href="{{ url_for('paginas_bp.tabla_v3', capa='obstaculos') }}" target="_blank" rel="noopener">Tabla</a>
+                    </div>
+                    <div class="v3-capa" data-capa="eventos">
+                        <input type="checkbox" id="v3-capa-eventos" data-chip-capa="eventos" checked>
+                        <i class="v3-capa-color" style="background: #0d9488"></i>
+                        <label for="v3-capa-eventos"><strong>Eventos</strong><small data-n>0</small></label>
+                        <a class="v3-capa-tabla v3-hov" href="{{ url_for('paginas_bp.tabla_v3', capa='eventos') }}" target="_blank" rel="noopener">Tabla</a>
+                    </div>
+                </div>
+                <p class="v3-sec-nota">Los obstáculos y eventos ocultos siguen contando en las rutas.</p>
+                <div class="v3-capas-acciones">
+                    <button type="button" class="v3-btn-borde v3-hov" data-accion="cargar-vias" data-solo-admin hidden>Cargar vías</button>
+                    <button type="button" class="v3-btn-borde v3-hov" data-accion="configurar-campos" data-solo-admin hidden>Configurar campos</button>
+                    <button type="button" class="v3-btn-borde v3-hov" data-accion="colocar-poi" data-con-registro hidden>Colocar POI</button>
+                </div>
+                <input type="file" id="v3-archivo-vias" accept=".geojson,.json,.zip" hidden>
+
+                <h2 class="v3-sec-titulo">Leyenda de vías</h2>
+                <div class="v3-leyenda" id="v3-leyenda-vias"></div>
+                <div class="v3-leyenda" id="v3-leyenda-momento" hidden>
+                    <div class="v3-sec-nota">Simulación de Momento activa: color según la congestión.</div>
+                </div>
+                <details class="v3-colorear" id="v3-colorear">
+                    <summary>Colorear por atributo…</summary>
+                    <div class="v3-colorear-fila">
+                        <label style="flex: 1"><span class="v3-oculto-accesible">Atributo</span>
+                            <select id="v3-colorear-attr"><option value="">— Elige un atributo —</option></select>
+                        </label>
+                        <button type="button" class="v3-btn-borde v3-hov" data-accion="restablecer-colores">Restablecer</button>
+                    </div>
+                    <div class="v3-leyenda" id="v3-colorear-leyenda"></div>
+                </details>
             </section>
-            <section data-seccion="momento" hidden>
-                <div class="v3-pendiente">Momento (fecha y hora de la simulación, con botón «Ahora»): fase 4.</div>
+
+            <!-- Momento (fase 4). momento-section y botonera: time.js pone ahí su barra de progreso -->
+            <section data-seccion="momento" class="v3-sec momento-section" hidden>
+                <div class="v3-mom-fila">
+                    <label class="v3-tob-campo" style="flex: 1">Fecha<input type="date" id="v3-mom-fecha"></label>
+                    <label class="v3-tob-campo" style="width: 120px">Hora<input type="time" id="v3-mom-hora"></label>
+                </div>
+                <div class="v3-mom-dia" id="v3-mom-dia"></div>
+                <div class="v3-sec-nota" id="v3-mom-nota" hidden></div>
+                <button type="button" class="v3-btn-pildora v3-hov" id="v3-mom-ahora">Usar fecha y hora actual</button>
+                <div class="botonera v3-mom-botones">
+                    <button type="button" class="v3-boton-osc" id="v3-mom-activar">Activar</button>
+                    <button type="button" class="v3-btn-borde v3-hov" id="v3-mom-desactivar" disabled>Desactivar</button>
+                </div>
+                <div class="v3-mom-resumen" id="v3-mom-resumen" role="status" aria-live="polite" hidden></div>
+                <p class="v3-sec-nota">Es la misma hora de salida que usa Cómo llegar. Con la simulación activa, las rutas tienen en cuenta la congestión.</p>
+                <h2 class="v3-sec-titulo">Categorías con horario</h2>
+                <div class="v3-mom-cats" id="v3-mom-cats"></div>
+                <p class="v3-sec-nota">Según el calendario: colegios solo en días lectivos, oficinas solo en laborables; un festivo entre semana cuenta como domingo.</p>
+                <button type="button" class="v3-btn-borde v3-hov" id="v3-mom-calendario" data-solo-admin hidden>Editar calendario</button>
             </section>
-            <section data-seccion="historial" hidden>
-                <div class="v3-pendiente">Historial de rutas con nombres de calle: fase 4.</div>
+
+            <!-- Historial (fase 4) -->
+            <section data-seccion="historial" class="v3-sec" hidden>
+                <div class="v3-hist-invitado" id="v3-hist-invitado" hidden>
+                    <p>Inicia sesión para guardar tus rutas y repetirlas desde aquí.</p>
+                    <button type="button" class="v3-boton-osc" data-accion="hist-entrar">Iniciar sesión</button>
+                </div>
+                <div class="v3-hist-lista" id="v3-hist-lista" aria-live="polite"></div>
+                <button type="button" class="v3-btn-borde peligro v3-hov" id="v3-hist-borrar" hidden>Borrar historial</button>
             </section>
-            <section data-seccion="ayuda" hidden style="display: flex; flex-direction: column; gap: 10px">
-                <button type="button" class="v3-lista-btn v3-hov" data-pendiente="El tutorial llega en la fase 7">Tutorial</button>
-                <button type="button" class="v3-lista-btn v3-hov" data-pendiente="Documentación: fase 4">Documentación</button>
-                <button type="button" class="v3-lista-btn v3-hov" data-pendiente="Contacto: fase 4">Contacto</button>
-                <button type="button" class="v3-lista-btn v3-hov" data-pendiente="Créditos: fase 4">Créditos</button>
-                <p class="v3-atribucion">Datos: © OpenStreetMap contributors (ODbL) · CartoCiudad © IGN (CC BY 4.0)</p>
+
+            <!-- Ayuda (fase 4) -->
+            <section data-seccion="ayuda" class="v3-sec" hidden>
+                <div class="v3-ayuda-vista" data-vista="inicio">
+                    <a class="v3-boton-osc v3-boton-bloque" href="{{ url_for('paginas_bp.index') }}" target="_blank" rel="noopener" id="v3-ayuda-tutorial">Empezar tutorial</a>
+                    <p class="v3-sec-nota">De momento abre el tutorial de la versión anterior en otra pestaña (botón «Tutorial»). El nuevo llegará más adelante.</p>
+                    <button type="button" class="v3-lista-btn v3-hov" data-ayuda="documentacion">Documentación</button>
+                    <button type="button" class="v3-lista-btn v3-hov" data-ayuda="contacto">Contacto</button>
+                    <button type="button" class="v3-lista-btn v3-hov" data-ayuda="creditos">Créditos</button>
+                </div>
+
+                <div class="v3-ayuda-vista" data-vista="documentacion" hidden>
+                    <button type="button" class="v3-volver" data-ayuda="inicio">‹ Ayuda</button>
+                    <h2 class="v3-sec-titulo">Documentación del proyecto</h2>
+                    <a class="v3-doc" href="{{ url_for('static', filename='data/GeoRuta_Anexo_A_Manual_Usuario.pptx') }}" download><strong>Anexo A — Manual de usuario</strong><small>PowerPoint (.pptx)</small></a>
+                    <a class="v3-doc" href="{{ url_for('static', filename='data/GeoRuta_Anexo_B_Manual_Instalacion.pptx') }}" download><strong>Anexo B — Manual de instalación</strong><small>PowerPoint (.pptx)</small></a>
+                    <a class="v3-doc" href="{{ url_for('static', filename='data/GeoRuta_Anexo_C_API_REST.pptx') }}" download><strong>Anexo C — API REST</strong><small>PowerPoint (.pptx)</small></a>
+                    <a class="v3-doc" href="{{ url_for('static', filename='data/GeoRuta_Anexo_D_Datos_Entrada.pptx') }}" download><strong>Anexo D — Datos de entrada</strong><small>PowerPoint (.pptx)</small></a>
+                    <h2 class="v3-sec-titulo">Servicios OGC</h2>
+                    <p class="v3-sec-nota">Para abrir las capas en QGIS, ArcGIS u otro cliente OGC.</p>
+                    <div class="v3-ogc">
+                        <strong>WMS 1.3.0</strong><small>Imágenes georreferenciadas (GetCapabilities, GetMap, GetFeatureInfo). En QGIS: Capa › Añadir capa WMS/WMTS.</small>
+                        <div class="v3-ogc-fila"><input type="text" readonly data-ogc="/wms" aria-label="URL del servicio WMS"><button type="button" class="v3-btn-borde v3-hov" data-copiar>Copiar</button></div>
+                    </div>
+                    <div class="v3-ogc">
+                        <strong>WFS 2.0.0</strong><small>Entidades vectoriales en GeoJSON o GML 3.2, con filtro por BBOX. En QGIS: Capa › Añadir capa WFS.</small>
+                        <div class="v3-ogc-fila"><input type="text" readonly data-ogc="/wfs" aria-label="URL del servicio WFS"><button type="button" class="v3-btn-borde v3-hov" data-copiar>Copiar</button></div>
+                    </div>
+                    <table class="v3-tabla-simple">
+                        <thead><tr><th>Capa</th><th>Tipo</th><th>Contenido</th></tr></thead>
+                        <tbody>
+                            <tr><td>georuta:vias</td><td>Línea</td><td>Red viaria</td></tr>
+                            <tr><td>georuta:puntos</td><td>Punto</td><td>Puntos de interés</td></tr>
+                            <tr><td>georuta:portales</td><td>Punto</td><td>Numeración postal</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="v3-ayuda-vista" data-vista="contacto" hidden>
+                    <button type="button" class="v3-volver" data-ayuda="inicio">‹ Ayuda</button>
+                    <dl class="v3-ficha">
+                        <dt>Autor</dt><dd>Jorge García Sanz</dd>
+                        <dt>Correo</dt><dd><a href="mailto:jorge.gsanz@alumnos.upm.es">jorge.gsanz@alumnos.upm.es</a></dd>
+                        <dt>Titulación</dt><dd>Grado en Ingeniería de las Tecnologías de la Información Geoespacial</dd>
+                        <dt>Universidad</dt><dd>Universidad Politécnica de Madrid</dd>
+                    </dl>
+                </div>
+
+                <div class="v3-ayuda-vista" data-vista="creditos" hidden>
+                    <button type="button" class="v3-volver" data-ayuda="inicio">‹ Ayuda</button>
+                    <div class="v3-logos" id="v3-logos">
+                        <img src="{{ url_for('static', filename='img/oficiales/v3/upm_oscuro.png') }}" alt="Universidad Politécnica de Madrid">
+                        <img src="{{ url_for('static', filename='img/oficiales/v3/etsitgc_oscuro.png') }}" alt="ETSI en Topografía, Geodesia y Cartografía">
+                        <img src="{{ url_for('static', filename='img/oficiales/v3/twiner_oscuro.png') }}" alt="Proyecto Twin-ER">
+                        <img src="{{ url_for('static', filename='img/oficiales/v3/miciu_ue_aei_oscuro.png') }}" alt="Ministerio de Ciencia, Innovación y Universidades, Unión Europea y Agencia Estatal de Investigación" class="v3-logo-ancho">
+                    </div>
+                    <p class="v3-aei" id="v3-leyenda-aei">Proyecto PID2023-149468NB-I00 financiado por MICIU/AEI/10.13039/501100011033 y por FEDER, UE</p>
+                    <p class="v3-sec-texto">Parte de este TFG se ha desarrollado en el marco del proyecto Twin-ER: Gemelo Digital Piloto de Riesgo Sísmico (PID2023-149468NB-I00), de la convocatoria de Proyectos de Generación de Conocimiento 2023 del Plan Estatal de Investigación Científica, Técnica y de Innovación 2021-2023.</p>
+                    <h2 class="v3-sec-titulo">Datos y mapas</h2>
+                    <ul class="v3-atribuciones">
+                        <li>Red viaria y puntos de interés: © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (ODbL)</li>
+                        <li>Direcciones y portales: CartoCiudad © Instituto Geográfico Nacional (CC BY 4.0)</li>
+                        <li>Ortofoto PNOA y mapa topográfico MTN: © Instituto Geográfico Nacional (IGN)</li>
+                        <li>Mapas Esri (topográfico, calles y satélite): © Esri y sus proveedores</li>
+                        <li>CartoDB Voyager: © OpenStreetMap © CARTO</li>
+                        <li>OpenTopoMap: © OpenTopoMap (CC BY-SA)</li>
+                        {% if v3_tomtom %}<li data-tomtom>Tráfico en tiempo real: © TomTom</li>{% endif %}
+                        <li>Visor: Leaflet</li>
+                    </ul>
+                </div>
             </section>
         </div>
     </aside>
@@ -230,6 +369,29 @@
             <input type="file" id="v3-archivo-ev" accept=".gpkg,.geojson,.zip,.shp" hidden>
         </section>
 
+        <!-- Colocar POI (fase 4): registrados y admin, como en v1 -->
+        <div class="v3-sobre-mapa v3-tarjeta-obs v3-tarjeta-poi" id="v3-nuevo-poi" role="dialog" aria-labelledby="v3-np-titulo" hidden>
+            <form id="v3-np-form" novalidate>
+                <div class="v3-tob-cab"><strong id="v3-np-titulo">Nuevo punto de interés</strong><span id="v3-np-dir"></span></div>
+                <label class="v3-tob-campo">Nombre<input type="text" name="nombre" maxlength="120" placeholder="p. ej. Colegio San José" autocomplete="off"></label>
+                <label class="v3-tob-campo">Tipo<input type="text" name="tipo" maxlength="60" list="v3-np-tipos" placeholder="Escribe o elige un tipo" autocomplete="off"></label>
+                <datalist id="v3-np-tipos"></datalist>
+                <label class="v3-tob-campo">Teléfono (opcional)<input type="tel" name="telefono" maxlength="30" autocomplete="off"></label>
+                <div class="v3-tob-error" id="v3-np-error" role="alert" hidden></div>
+                <div class="v3-tob-acciones">
+                    <button type="button" class="v3-btn-sec v3-hov" data-accion="cancelar-poi">Cancelar</button>
+                    <button type="submit" class="v3-btn-obs v3-btn-poi">Colocar</button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Simulación de Momento activa (fase 4) -->
+        <div class="v3-sobre-mapa v3-pildora-momento" id="v3-pildora-momento" role="status" hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <button type="button" class="v3-pildora-texto" data-panel="momento" id="v3-pildora-texto">Simulación</button>
+            <button type="button" class="v3-pildora-cerrar" id="v3-pildora-cerrar" aria-label="Desactivar la simulación" title="Desactivar la simulación">✕</button>
+        </div>
+
         <div class="v3-sobre-mapa v3-form-ev" id="v3-form-evento" role="dialog" aria-labelledby="v3-fe-titulo" hidden>
             <form id="v3-fe-form" novalidate>
                 <strong id="v3-fe-titulo">Nuevo evento</strong>
@@ -288,16 +450,16 @@
     </div>
     <div class="v3-menu-grupo" data-solo-admin hidden>
         <h3>Administración</h3>
-        <button type="button" class="v3-menu-item" data-pendiente="Cargar vías: fase 4">Cargar vías</button>
-        <button type="button" class="v3-menu-item" data-pendiente="Configurar campos: fase 4">Configurar campos</button>
-        <button type="button" class="v3-menu-item" data-pendiente="Editar calendario: fase 4">Editar calendario</button>
+        <button type="button" class="v3-menu-item" data-menu="cargar-vias">Cargar vías</button>
+        <button type="button" class="v3-menu-item" data-menu="configurar-campos">Configurar campos</button>
+        <button type="button" class="v3-menu-item" data-menu="calendario">Editar calendario</button>
         <a class="v3-menu-item" href="{{ url_for('paginas_bp.usuarios_v3') }}">Usuarios</a>
     </div>
     <div class="v3-menu-grupo">
         <h3>Ayuda</h3>
-        <button type="button" class="v3-menu-item" data-pendiente="Documentación: fase 4">Documentación</button>
-        <button type="button" class="v3-menu-item" data-pendiente="Contacto: fase 4">Contacto</button>
-        <button type="button" class="v3-menu-item" data-pendiente="Créditos: fase 4">Créditos</button>
+        <button type="button" class="v3-menu-item" data-menu="ayuda-documentacion">Documentación</button>
+        <button type="button" class="v3-menu-item" data-menu="ayuda-contacto">Contacto</button>
+        <button type="button" class="v3-menu-item" data-menu="ayuda-creditos">Créditos</button>
     </div>
 </nav>
 
@@ -307,6 +469,54 @@
         <div class="v3-dialogo-cab"><h2 id="v3-conf-titulo"></h2></div>
         <p class="v3-conf-texto" id="v3-conf-texto"></p>
         <div class="v3-conf-botones" id="v3-conf-botones"></div>
+    </div>
+</div>
+
+<!-- Configurar campos de la red de vías (admin, fase 4) -->
+<div class="v3-velo" id="v3-dlg-campos" hidden>
+    <div class="v3-dialogo" role="dialog" aria-modal="true" aria-labelledby="v3-campos-titulo">
+        <div class="v3-dialogo-cab">
+            <h2 id="v3-campos-titulo">Configurar campos</h2>
+            <button type="button" class="v3-cerrar" data-accion="cerrar-campos" aria-label="Cerrar">✕</button>
+        </div>
+        <form class="v3-form" id="v3-campos-form" novalidate>
+            <p class="v3-sec-nota" style="margin: 0">Atributos de la capa de vías con los que se calcula el tiempo de cada tramo.</p>
+            <label class="v3-campo"><span>Velocidad máxima (numérico)</span><select name="velocidad"></select></label>
+            <label class="v3-campo"><span>Número de carriles (numérico)</span><select name="carriles"></select></label>
+            <label class="v3-campo"><span>Tipo de vía (texto, opcional)</span><select name="tipo"></select></label>
+            <div class="v3-error" id="v3-campos-error" role="alert" hidden></div>
+            <div class="v3-conf-botones">
+                <button type="button" class="v3-conf-btn" data-accion="cerrar-campos">Cancelar</button>
+                <button type="submit" class="v3-conf-btn principal">Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Editar calendario (admin, fase 4) -->
+<div class="v3-velo" id="v3-dlg-calendario" hidden>
+    <div class="v3-dialogo v3-dialogo-cal" role="dialog" aria-modal="true" aria-labelledby="v3-cal-titulo">
+        <div class="v3-dialogo-cab">
+            <h2 id="v3-cal-titulo">Calendario</h2>
+            <button type="button" class="v3-cerrar" data-accion="cerrar-cal" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="v3-cal-cuerpo">
+            <p class="v3-sec-nota" style="margin: 0">Elige un tipo y pulsa los días para ponerlo o quitarlo. Por defecto: lunes a viernes lectivo y laborable; fines de semana y festivos de Puerto Lumbreras, festivo.</p>
+            <div class="v3-cal-tipos" id="v3-cal-tipos" role="radiogroup" aria-label="Tipo de día"></div>
+            <div class="v3-cal-nav">
+                <button type="button" class="v3-icono-btn v3-hov" data-accion="cal-anterior" aria-label="Mes anterior">‹</button>
+                <strong id="v3-cal-mes"></strong>
+                <button type="button" class="v3-icono-btn v3-hov" data-accion="cal-siguiente" aria-label="Mes siguiente">›</button>
+            </div>
+            <div class="v3-cal-rejilla" id="v3-cal-rejilla"></div>
+            <div class="v3-error" id="v3-cal-error" role="alert" hidden></div>
+            <div class="v3-conf-botones">
+                <button type="button" class="v3-conf-btn peligro" data-accion="cal-restablecer">Restablecer todo</button>
+                <span style="flex: 1"></span>
+                <button type="button" class="v3-conf-btn" data-accion="cerrar-cal">Cancelar</button>
+                <button type="button" class="v3-conf-btn principal" data-accion="cal-guardar">Guardar</button>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -358,6 +568,7 @@
     <!-- Cálculo de rutas compartido con v1/v2 (con guardas para la v3: window._v3) -->
     <script>window._v3 = true;</script>
     <script src="{{ url_for('static', filename='js/temporal/calendar-manager.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/temporal/time.js') }}"></script>
     <script src="{{ url_for('static', filename='js/routing/route-manager.js') }}"></script>
     <script src="{{ url_for('static', filename='js/vendor/qrcode-generator.js') }}"></script>
     <!-- v3 -->
@@ -365,4 +576,9 @@
     <script src="{{ url_for('static', filename='v3/js/v3-ruta.js') }}"></script>
     <script src="{{ url_for('static', filename='v3/js/v3-obstaculos.js') }}"></script>
     <script src="{{ url_for('static', filename='v3/js/v3-eventos.js') }}"></script>
+    <script src="{{ url_for('static', filename='v3/js/v3-momento-reglas.js') }}"></script>
+    <script src="{{ url_for('static', filename='v3/js/v3-capas.js') }}"></script>
+    <script src="{{ url_for('static', filename='v3/js/v3-momento.js') }}"></script>
+    <script src="{{ url_for('static', filename='v3/js/v3-historial.js') }}"></script>
+    <script src="{{ url_for('static', filename='v3/js/v3-ayuda.js') }}"></script>
 {% endblock %}

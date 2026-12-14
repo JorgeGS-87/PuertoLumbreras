@@ -10,6 +10,10 @@
  * POIs, Cómo llegar (estructura), chips, Home, capa compartida (estado), zoom y
  * rejilla de mapas base. Lo que llega en fases posteriores avisa de ello.
  *
+ * Fase 4: modo «poi» (Colocar POI, v3-capas.js), window.v3PonerChip(id, on),
+ * evento 'v3:menu' para las entradas del ☰ que atienden otros módulos, evento
+ * 'v3:pois' cuando los puntos de interés están pintados, y #historial en la URL.
+ *
  * Fase 3: window.v3Modos coordina los modos del mapa (obstáculos, eventos): solo
  * uno a la vez; al cambiar, el que sale puede negarse (algo a medias que el
  * usuario quiere conservar). window.v3Confirmar muestra un diálogo con botones
@@ -174,7 +178,7 @@
     function aplicarModo() {
         const m = v3Modos.actual;
         if (m) document.body.dataset.modo = m;
-        else if (document.body.dataset.modo === 'obstaculos' || document.body.dataset.modo === 'eventos') document.body.dataset.modo = 'normal';
+        else if (['obstaculos', 'eventos', 'poi'].includes(document.body.dataset.modo)) document.body.dataset.modo = 'normal';
         $$('[data-modo-mapa]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.modoMapa === m)));
         document.dispatchEvent(new CustomEvent('v3:modo', { detail: m }));
     }
@@ -195,7 +199,12 @@
         const b = e.target.closest('[data-menu]');
         if (b && b.dataset.menu === 'compartida') { abrirMenu(false); alternarCompartida(); }
         if (b && b.dataset.menu === 'compartir-ruta') { abrirMenu(false); window.v3CompartirRuta?.(); }
-        if (b && (b.dataset.menu === 'obstaculos' || b.dataset.menu === 'eventos')) { abrirMenu(false); v3Modos.entrar(b.dataset.menu); }
+        else if (b && (b.dataset.menu === 'obstaculos' || b.dataset.menu === 'eventos')) { abrirMenu(false); v3Modos.entrar(b.dataset.menu); }
+        // El resto (cargar vías, campos, calendario, ayuda…) lo atiende su módulo
+        else if (b && b.dataset.menu !== 'compartida' && b.dataset.menu !== 'compartir-ruta') {
+            abrirMenu(false);
+            document.dispatchEvent(new CustomEvent('v3:menu', { detail: b.dataset.menu }));
+        }
     });
 
     function mostrarRail(ver) {
@@ -268,6 +277,14 @@
     });
     // Al entrar en un modo se enciende su chip (lo que se crea tiene que verse)
     window.v3ActivarChip = id => { const c = $(`.v3-chip[data-chip="${id}"]`); if (c && !estado.chips[id]) ponerChip(c, true); };
+    // Panel Capas: sus casillas de Obstáculos y Eventos son los mismos chips
+    window.v3PonerChip = (id, on) => { const c = $(`.v3-chip[data-chip="${id}"]`); if (c && !!estado.chips[id] !== !!on) ponerChip(c, !!on); };
+    // Tras recargar los puntos (Colocar POI): mismos iconos y filtros que al arrancar
+    window.v3RefrescarPois = () => {
+        iconosSalud();
+        document.dispatchEvent(new CustomEvent('v3:pois'));     // popups (v3-capas.js) antes de filtrar
+        aplicarChips();
+    };
 
     // ── Capa compartida (la gestiona v3-obstaculos.js) ──────────────────────
     function alternarCompartida() { window.v3AlternarCompartida?.(); }
@@ -379,8 +396,10 @@
     // ── Capas de datos (como v1) y parámetros ?capa=&sel= ───────────────────
     if (typeof cargarEnMapa === 'function') {
         cargarEnMapa('vias');
-        Promise.resolve(cargarEnMapa('puntos')).then(() => { iconosSalud(); aplicarChips(); });
+        Promise.resolve(cargarEnMapa('puntos')).then(() => window.v3RefrescarPois());
     }
+    // /v3#historial (enlace «Ver mi historial» de Mi cuenta en otras páginas)
+    if (location.hash === '#historial') setTimeout(() => abrirPanel('historial'), 0);
     const params = (window.GEORUTA_V3 && window.GEORUTA_V3.params) || {};
     estado.seleccionPendiente = params.sel || null;      // la selección se aplica con /tabla (fase 6)
     if (params.capa === 'vias' || params.capa === 'puntos') {
@@ -397,5 +416,5 @@
         aviso(`Capa «${params.capa}» no disponible en el mapa`, 'warning');
     }
 
-    console.info('[v3] Escritorio listo (fase 3)');
+    console.info('[v3] Escritorio listo (fase 4)');
 })();
