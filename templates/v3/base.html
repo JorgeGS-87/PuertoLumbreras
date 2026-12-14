@@ -19,12 +19,14 @@
 </head>
 <body class="v3" data-modo="normal" data-pagina="{% block pagina %}{% endblock %}">
 
+{% block cabecera %}
 <header class="v3-cabecera">
     <div class="v3-marca-icono" aria-hidden="true">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg>
     </div>
-    <a class="v3-marca" href="{{ url_for('paginas_bp.escritorio_v3') }}">GeoRuta <span>· Puerto Lumbreras</span></a>
+    <a class="v3-marca" href="{{ url_for('paginas_bp.escritorio_v3') }}">GeoRuta <span>· {% block subtitulo %}Puerto Lumbreras{% endblock %}</span></a>
     <div class="v3-espacio"></div>
+    {% block cabecera_acciones %}{% endblock %}
     <div class="v3-estado v3-estado-red" id="v3-estado-red" data-estado="on" title="Conexión con el servidor"><i></i><span>En línea</span></div>
     <div class="v3-estado v3-estado-rt" id="v3-estado-rt" data-estado="off" title="Conexión en tiempo real (WebSocket)"><i></i><span>Tiempo real</span></div>
     <div class="v3-cuenta" id="v3-cuenta">
@@ -43,6 +45,7 @@
     </div>
 </header>
 <div class="v3-banda" aria-hidden="true"></div>
+{% endblock %}
 
 {% block cuerpo %}{% endblock %}
 

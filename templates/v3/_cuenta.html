@@ -28,10 +28,15 @@
     <div class="v3-ayuda-campo" data-solo-crear hidden>Mínimo 6 caracteres</div>
     <div class="v3-error" data-error role="alert" hidden></div>
     <button type="submit" class="v3-btn-principal" data-color="entrar" data-enviar>Entrar</button>
+    {% if en_pagina %}
+    <div class="v3-separador-o" aria-hidden="true"><span></span>o<span></span></div>
+    <button type="button" class="v3-btn-invitado" data-accion="invitado">Entrar como invitado</button>
+    {% else %}
     <div class="v3-pie-form">
-        <button type="button" class="v3-enlace-gris" data-accion="invitado">{{ 'Entrar como invitado' if en_pagina else 'Seguir como invitado' }}</button>
-        {% if not en_pagina %}<span class="v3-nota">Tu ruta se mantiene</span>{% endif %}
+        <button type="button" class="v3-enlace-gris" data-accion="invitado">Seguir como invitado</button>
+        <span class="v3-nota">Tu ruta se mantiene</span>
     </div>
+    {% endif %}
 </form>
 {% endmacro %}
 

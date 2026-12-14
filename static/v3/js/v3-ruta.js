@@ -22,6 +22,12 @@
  * Fase 4: window.v3RutaReloj (leer/fijar la salida; evento 'v3:reloj') une la
  * hora de Cómo llegar con Momento; evento 'v3:ruta' con la ruta calculada (o null)
  * para el historial; window.v3RutaCargar(cfg) repite una ruta del historial.
+ *
+ * Fase 5: la ruta sigue en el mapa aunque se cierre el panel o se abra otro, y
+ * se recalcula ante cualquier cambio (Momento, obstáculos, eventos, capa
+ * compartida, calendario, hora) mientras haya origen y destino: nunca queda en
+ * el mapa una ruta que no corresponde a las condiciones actuales. La ✕ de
+ * Cómo llegar la quita (borra origen y destino) y cierra el panel.
  */
 (function () {
     'use strict';
@@ -40,14 +46,14 @@
         tiempo: 'ahora', hora: '', fecha: '',
         origen: null, destino: null,          // { lat, lon, texto }
         rutas: [], sel: 0, detalle: false, llegada: null,
-        ultimaClave: null, foco: null,
+        ultimaClave: null, foco: null, encuadrado: null,
     };
     window.v3Ruta = st;                       // para depurar y para fases posteriores
 
     // ── Capas del mapa ───────────────────────────────────────────────────────
     map.createPane('v3Rutas');
     map.getPane('v3Rutas').style.zIndex = 450;   // sobre las vías (400), bajo los marcadores (600)
-    const grupo = L.layerGroup();             // rutas + marcadores: se retira al cerrar el panel
+    const grupo = L.layerGroup().addTo(map);  // rutas + marcadores: siempre en el mapa (la ✕ los quita)
     const capaRutas = L.layerGroup().addTo(grupo);
     let marcaO = null, marcaD = null;
 
@@ -389,7 +395,10 @@
             st.detalle = false;
             st.llegada = llegar ? elegida : null;
             st.ultimaClave = clave;
-            dibujar(true);
+            // Encuadrar solo si cambian los puntos: un recálculo por Momento u obstáculos no mueve el mapa
+            const puntos = JSON.stringify([st.origen.lat, st.origen.lon, st.destino.lat, st.destino.lon]);
+            dibujar(puntos !== st.encuadrado);
+            st.encuadrado = puntos;
             pintarResultados();
             // Con «Llegar a las», Momento usa la salida estimada
             const antes = st.salidaEstimada ? st.salidaEstimada.getTime() : null;
@@ -652,10 +661,18 @@
     });
 
     // ── Abrir y cerrar el panel ──────────────────────────────────────────────
-    $('[data-accion="cerrar-ruta"]').addEventListener('click', () => window.v3AbrirPanel?.(null));
+    // La ✕ de Cómo llegar quita la ruta (origen, destino y líneas) y cierra el panel
+    $('[data-accion="cerrar-ruta"]').addEventListener('click', () => {
+        st.origen = null; st.destino = null;
+        if (marcaO) { grupo.removeLayer(marcaO); marcaO = null; }
+        if (marcaD) { grupo.removeLayer(marcaD); marcaD = null; }
+        pintarCampo('origen'); pintarCampo('destino');
+        clearTimeout(temporizador);
+        calcular();                              // sin puntos: limpia rutas, tarjetas y avisa 'v3:ruta' null
+        window.v3AbrirPanel?.(null);
+    });
     document.addEventListener('v3:panel', e => {
         if (e.detail === 'ruta') {
-            if (!map.hasLayer(grupo)) grupo.addTo(map);
             // «Cómo llegar» tras buscar un lugar: ese lugar es el destino
             const lugar = window.v3Estado?.ultimoLugar;
             if (lugar && !st.destino) {
@@ -667,8 +684,6 @@
             pintarResultados();
             programar();                         // por si cambiaron obstáculos o eventos con el panel cerrado
             if (!st.origen && !window.v3Modos?.actual) setTimeout(() => inputs.origen.focus(), 0);
-        } else if (map.hasLayer(grupo)) {
-            map.removeLayer(grupo);
         }
         aplicarAcento();
     });
@@ -676,7 +691,8 @@
     // ── Obstáculos y eventos (fase 3) ────────────────────────────────────────
     document.addEventListener('v3:incidencias', e => {
         if (e.detail && e.detail.tipo === 'visibilidad') { if (st.rutas.length) pintarResultados(); return; }
-        if (panelAbierto()) programar();     // misma petición que la última → no se repite (ultimaClave)
+        // Con o sin panel: si hay ruta, se rehace (misma petición que la última → no se repite, ultimaClave)
+        if (st.origen && st.destino) programar();
     });
     document.addEventListener('v3:modo', aplicarAcento);
 

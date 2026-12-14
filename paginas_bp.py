@@ -78,8 +78,12 @@ def _sesion_invitado_si_falta():
 
 
 def _destino_seguro(valor, defecto='/v3'):
-    """Solo rutas internas (evita redirecciones abiertas con ?next=)."""
-    if valor and valor.startswith('/') and not valor.startswith('//') and '\\' not in valor:
+    """Solo rutas internas (evita redirecciones abiertas con ?next=). Se rechazan
+    también espacios y caracteres de control: el navegador quita \\t y \\n de la URL
+    y "/\\t/evil.example" acabaría siendo "//evil.example"."""
+    if (valor and len(valor) <= 500 and valor.startswith('/') and not valor.startswith('//')
+            and '\\' not in valor and not any(ord(c) <= 0x20 or ord(c) == 0x7f for c in valor)
+            and not valor.startswith('/acceso')):
         return valor
     return defecto
 

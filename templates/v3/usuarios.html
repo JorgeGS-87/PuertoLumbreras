@@ -1,18 +1,104 @@
 {% extends 'v3/base.html' %}
-{# /usuarios — solo admin (control en servidor). Fase 0: página mínima.
-   La administración de usuarios (Usuarios.dc.html) llega en la fase 5. #}
-{% block titulo %}Usuarios{% endblock %}
+{# /usuarios — solo admin (control en servidor: pagina_v3_requiere_rol y /api/admin/usuarios*).
+   Fase 5 (docs/v3/maqueta/Usuarios.dc.html): estadísticas, búsqueda, filtros de rol y estado,
+   tabla con punto «en línea» (se refresca cada 30 s con /api/admin/usuarios/online), panel
+   lateral para editar y dar de alta, y confirmación antes de borrar. Lógica: v3-usuarios.js. #}
+{% block titulo %}Cuentas{% endblock %}
 {% block pagina %}usuarios{% endblock %}
+{% block subtitulo %}Cuentas{% endblock %}
+{% block cabecera_acciones %}
+    <a class="v3-pildora-osc" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
+{% endblock %}
 {% block cuerpo %}
-<main class="v3-pagina" data-requiere-rol="admin">
-    <div class="v3-tarjeta">
-        <h1>Administración de usuarios</h1>
-        <p>Estadísticas, búsqueda, filtros por rol y estado y edición de usuarios: fase 5.
-           Mientras tanto sigue disponible el panel actual.</p>
-        <div class="v3-acciones">
-            <a class="v3-boton primario" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
-            <a class="v3-boton" href="{{ url_for('auth_bp.admin_usuarios_page') }}">Panel actual de usuarios</a>
+<div class="v3-usr" data-requiere-rol="admin">
+    <main class="v3-usr-main">
+        <div class="v3-usr-stats" id="v3-usr-stats" aria-live="polite">
+            <div class="v3-usr-stat"><strong data-stat="total">–</strong><span>Cuentas</span></div>
+            <div class="v3-usr-stat"><strong data-stat="activas">–</strong><span>Activas</span></div>
+            <div class="v3-usr-stat"><strong data-stat="admins">–</strong><span>Administradores</span></div>
+            <div class="v3-usr-stat"><strong data-stat="online">–</strong><span>En línea</span></div>
+        </div>
+
+        <div class="v3-usr-filtros">
+            <label class="v3-usr-buscar">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#57534e" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+                <span class="v3-oculto-accesible">Buscar</span>
+                <input type="search" id="v3-usr-buscar" placeholder="Buscar por nombre o correo" autocomplete="off">
+            </label>
+            <label><span class="v3-oculto-accesible">Rol</span>
+                <select id="v3-usr-rol">
+                    <option value="">Todos los roles</option>
+                    <option value="admin">Administrador</option>
+                    <option value="registrado">Registrado</option>
+                </select>
+            </label>
+            <label><span class="v3-oculto-accesible">Estado</span>
+                <select id="v3-usr-estado">
+                    <option value="">Todos los estados</option>
+                    <option value="activa">Activas</option>
+                    <option value="desactivada">Desactivadas</option>
+                </select>
+            </label>
+            <button type="button" class="v3-usr-btn-osc" id="v3-usr-nuevo">Nueva cuenta</button>
+        </div>
+
+        <div class="v3-error" id="v3-usr-error" role="alert" hidden></div>
+
+        <div class="v3-usr-tabla-caja">
+            <table class="v3-usr-tabla" aria-label="Cuentas">
+                <thead>
+                    <tr><th scope="col">Usuario</th><th scope="col">Correo</th><th scope="col">Rol</th><th scope="col">Estado</th>
+                        <th scope="col">Alta</th><th scope="col">Último acceso</th><th scope="col"><span class="v3-oculto-accesible">Acciones</span></th></tr>
+                </thead>
+                <tbody id="v3-usr-filas">
+                    <tr><td colspan="7" class="v3-usr-vacio">Cargando cuentas…</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="v3-usr-nota">El punto verde indica actividad en los últimos 3 minutos; «Último acceso» es el último inicio de sesión.</p>
+    </main>
+
+    <aside class="v3-usr-panel" id="v3-usr-panel" aria-labelledby="v3-usr-panel-titulo" hidden>
+        <form id="v3-usr-form" novalidate>
+            <div class="v3-usr-panel-cab">
+                <h2 id="v3-usr-panel-titulo">Editar cuenta</h2>
+                <button type="button" class="v3-cerrar" data-accion="cerrar-panel" aria-label="Cerrar">✕</button>
+            </div>
+            <label class="v3-campo"><span>Nombre de usuario</span>
+                <input type="text" name="username" maxlength="32" autocomplete="off"></label>
+            <label class="v3-campo"><span>Correo electrónico</span>
+                <input type="email" name="email" autocomplete="off"></label>
+            <div class="v3-campo"><span id="v3-usr-rol-etq">Rol</span>
+                <div class="v3-usr-roles" role="radiogroup" aria-labelledby="v3-usr-rol-etq">
+                    <button type="button" role="radio" data-rol="registrado" aria-checked="true">Registrado</button>
+                    <button type="button" role="radio" data-rol="admin" aria-checked="false">Administrador</button>
+                </div>
+            </div>
+            <label class="v3-campo"><span>Contraseña</span>
+                <input type="password" name="password" autocomplete="new-password"></label>
+            <label class="v3-usr-check"><input type="checkbox" name="activo" checked>Cuenta activa</label>
+            <p class="v3-usr-propia" id="v3-usr-propia" hidden>Es tu cuenta: no puedes quitarte el rol de administrador, desactivarla ni borrarla.</p>
+            <div class="v3-error" id="v3-usr-form-error" role="alert" hidden></div>
+            <div class="v3-usr-espacio"></div>
+            <div class="v3-usr-panel-botones">
+                <button type="button" class="v3-conf-btn" data-accion="cerrar-panel">Cancelar</button>
+                <button type="submit" class="v3-usr-guardar" id="v3-usr-guardar">Guardar</button>
+            </div>
+        </form>
+    </aside>
+</div>
+
+<div class="v3-velo" id="v3-usr-dlg-borrar" hidden>
+    <div class="v3-dialogo v3-dialogo-confirmar" role="alertdialog" aria-modal="true" aria-labelledby="v3-usr-borrar-titulo" aria-describedby="v3-usr-borrar-texto">
+        <div class="v3-dialogo-cab"><h2 id="v3-usr-borrar-titulo">Eliminar cuenta</h2></div>
+        <p class="v3-conf-texto" id="v3-usr-borrar-texto"></p>
+        <div class="v3-conf-botones">
+            <button type="button" class="v3-conf-btn" data-accion="no-borrar">Cancelar</button>
+            <button type="button" class="v3-conf-btn peligro" data-accion="si-borrar">Eliminar</button>
         </div>
     </div>
-</main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='v3/js/v3-usuarios.js') }}"></script>
 {% endblock %}

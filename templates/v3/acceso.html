@@ -1,12 +1,49 @@
 {% extends 'v3/base.html' %}
-{# /acceso — Fase 0: página mínima con el mismo formulario que el modal del Escritorio.
-   El diseño definitivo (muro de logotipos, Acceso.dc.html) llega en la fase 5. #}
+{# /acceso — Fase 5 (docs/v3/maqueta/Acceso.dc.html): a la izquierda, muro inclinado de
+   logotipos (static/img/oficiales/v3/) bajo una capa uniforme rgba(18,20,23,.42); a la
+   derecha, el mismo formulario que el modal de /v3 (pestañas azul / índigo y sus textos).
+   ?tab=crear abre Crear cuenta; ?next= (solo rutas internas, ver _destino_seguro) es
+   adonde se vuelve al entrar, crear la cuenta o entrar como invitado (si no, /v3). #}
 {% block titulo %}Acceso{% endblock %}
 {% block pagina %}acceso{% endblock %}
+{% block cabecera %}{% endblock %}
+{% set L = {
+    'upm': url_for('static', filename='img/oficiales/v3/upm_oscuro.png'),
+    'etsi': url_for('static', filename='img/oficiales/v3/etsitgc_oscuro.png'),
+    'twiner': url_for('static', filename='img/oficiales/v3/twiner_oscuro.png'),
+    'aei': url_for('static', filename='img/oficiales/v3/miciu_ue_aei_oscuro.png'),
+} %}
+{% set FILAS = [
+    (-80,  [('upm', 130), ('etsi', 130)]),
+    (120,  [('twiner', 170), ('aei', 96)]),
+    (-40,  [('etsi', 130), ('upm', 130), ('twiner', 110)]),
+    (160,  [('aei', 118), ('etsi', 130)]),
+    (-120, [('upm', 130), ('twiner', 128), ('aei', 80)]),
+] %}
 {% block cuerpo %}
-<main class="v3-pagina">
-    <div class="v3-tarjeta v3-acceso-tarjeta" data-v3-acceso data-modo-acceso="pagina" aria-label="Acceso">
-        {{ formulario_acceso(en_pagina=True) }}
-    </div>
-</main>
+<div class="v3-acceso">
+    <section class="v3-acceso-lado">
+        <div class="v3-acceso-muro" aria-hidden="true">
+            {% for desplaza, logos in FILAS %}
+            <div class="v3-acceso-fila" style="transform: translateX({{ desplaza }}px)">
+                {% for logo, alto in logos %}<img src="{{ L[logo] }}" alt="" style="height: {{ alto }}px"{% if logo == 'aei' %} class="redondeado"{% endif %}>{% endfor %}
+            </div>
+            {% endfor %}
+        </div>
+        <div class="v3-acceso-velo" aria-hidden="true"></div>
+        <div class="v3-acceso-lema">
+            <a class="v3-acceso-marca" href="{{ url_for('paginas_bp.escritorio_v3') }}">
+                <span class="v3-acceso-icono" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/></svg></span>
+                GeoRuta
+            </a>
+            <h1>Rutas de emergencia en Puerto Lumbreras</h1>
+            <p>Calcula el camino más rápido teniendo en cuenta cortes, obstáculos y eventos.</p>
+        </div>
+    </section>
+    <main class="v3-acceso-principal">
+        <div class="v3-acceso-caja" data-v3-acceso data-modo-acceso="pagina" aria-label="Acceso">
+            {{ formulario_acceso(en_pagina=True) }}
+        </div>
+    </main>
+</div>
 {% endblock %}

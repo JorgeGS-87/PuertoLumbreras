@@ -8,9 +8,11 @@ Extraído de app.py como parte de la reorganización en blueprints (paso 3/9).
 """
 
 import re
+import time
 from flask import Blueprint, current_app, render_template, jsonify, request, session, redirect, url_for
 from pymongo.errors import DuplicateKeyError
 from bson import ObjectId
+from bson.errors import InvalidId
 from extensions import db
 from models import HistorialRuta, SesionObstaculos
 
@@ -25,6 +27,84 @@ auth_bp = Blueprint('auth_bp', __name__)
 
 _RE_EMAIL    = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 _RE_USERNAME = re.compile(r'^[\w.\-]{3,32}$')
+
+
+def _oid(texto):
+    """Id de usuario normalizado (ObjectId) o None si no es válido. Comparar
+    ObjectId y no texto evita saltarse "no a ti mismo" con el id en mayúsculas."""
+    try:
+        return ObjectId(str(texto))
+    except (InvalidId, TypeError):
+        return None
+
+
+def _soy_yo(oid):
+    return oid is not None and oid == _oid(session.get('user_id'))
+
+
+def _borrar_datos_de(username):
+    """Historial y sesión de obstáculos (SQLite, por nombre) de una cuenta borrada:
+    si no, una cuenta nueva con el mismo nombre los heredaría."""
+    try:
+        n_hist = HistorialRuta.query.filter_by(usuario=username).delete()
+        n_ses = SesionObstaculos.query.filter_by(usuario=username).delete()
+        db.session.commit()
+        return n_hist, n_ses
+    except Exception:
+        db.session.rollback()
+        log.exception('borrar datos de la cuenta eliminada')
+        return 0, 0
+
+
+def _migrar_datos(anterior, nuevo):
+    """Historial y sesión de obstáculos están indexados por nombre: al renombrar, se mueven."""
+    try:
+        SesionObstaculos.query.filter_by(usuario=nuevo).delete()   # restos de un usuario borrado
+        HistorialRuta.query.filter_by(usuario=anterior).update({'usuario': nuevo})
+        SesionObstaculos.query.filter_by(usuario=anterior).update({'usuario': nuevo})
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        log.exception('migración de historial al renombrar')
+
+
+SEGUNDOS_VERIFICAR_SESION = 30
+
+
+@auth_bp.before_app_request
+def _sesion_al_dia():
+    """Cada petición de una cuenta (no invitado):
+    - la marca activa (punto «en línea» de la administración de usuarios);
+    - como mucho cada 30 s contrasta la sesión con MongoDB: si el admin borró o
+      desactivó la cuenta, la sesión se cierra; si le cambió el rol, el nombre o
+      el correo, la sesión los toma (antes se conservaban hasta salir)."""
+    uid = session.get('user_id')
+    if not uid or session.get('invitado'):
+        return
+    auth_utils.marcar_actividad(uid)
+    ahora = time.time()
+    verificada = session.get('verificada', 0)
+    reciente = ahora - verificada < SEGUNDOS_VERIFICAR_SESION and verificada >= auth_utils.cambiada_desde(uid)
+    if reciente or not auth_utils._mongo_ok():
+        return
+    oid = _oid(uid)
+    try:
+        doc = auth_utils._col_usuarios.find_one({'_id': oid}, {'password_hash': 0}) if oid else None
+    except Exception:
+        log.exception('verificar sesión')
+        return
+    if not doc or not doc.get('activo', True):
+        auth_utils.olvidar_actividad(uid)
+        session.clear()
+        return
+    session['verificada'] = ahora
+    rol = doc.get('rol', 'registrado')
+    if session.get('rol') != rol:
+        session['rol'] = rol
+    if doc.get('username') and session.get('usuario') != doc['username']:
+        session['usuario'] = doc['username']
+    if doc.get('email') and session.get('email') != doc['email']:
+        session['email'] = doc['email']
 
 
 # ==================== Páginas ====================
@@ -90,6 +170,8 @@ def api_entrar():
     session['invitado']    = False
     session['rol']         = rol
     session['user_id']     = str(doc['_id'])
+    session['verificada']  = time.time()
+    auth_utils.marcar_actividad(doc['_id'])
     return jsonify({'ok': True, 'rol': rol, 'usuario': username})
 
 
@@ -228,6 +310,8 @@ def api_me():
 
 @auth_bp.route('/api/auth/salir', methods=['POST'])
 def api_salir():
+    if session.get('user_id'):
+        auth_utils.olvidar_actividad(session['user_id'])
     session.clear()
     return jsonify({'ok': True})
 
@@ -239,20 +323,26 @@ def api_salir():
 def admin_listar_usuarios():
     """Lista todos los usuarios sin exponer password_hash."""
     docs = list(auth_utils._col_usuarios.find({}, {'password_hash': 0}))
-    return jsonify({'usuarios': [auth_utils._usuario_a_dict(d) for d in docs]})
+    usuarios = []
+    for d in docs:
+        u = auth_utils._usuario_a_dict(d)
+        u['online'] = auth_utils.en_linea(d['_id'])
+        usuarios.append(u)
+    return jsonify({'usuarios': usuarios, 'yo': session.get('user_id')})
 
 
 @auth_bp.route('/api/admin/usuarios/online')
 @auth_utils._requiere_admin
 def admin_usuarios_online():
-    """Lista usuarios con estado online aproximado (último acceso < 15 min)."""
+    """Lista usuarios con su estado en línea: alguna petición en los últimos
+    SEGUNDOS_EN_LINEA (actividad en memoria; al cerrar sesión deja de estarlo)."""
     docs = list(auth_utils._col_usuarios.find({}, {'password_hash': 0}))
-    ahora = datetime.utcnow()
     resultado = []
     for d in docs:
         ua = d.get('ultimo_acceso')
-        online = isinstance(ua, datetime) and (ahora - ua).total_seconds() < 900
+        online = auth_utils.en_linea(d['_id'])
         resultado.append({
+            'id':            str(d['_id']),
             'username':      d.get('username', ''),
             'rol':           d.get('rol', 'registrado'),
             'online':        online,
@@ -265,31 +355,36 @@ def admin_usuarios_online():
 @auth_bp.route('/api/admin/usuarios', methods=['POST'])
 @auth_utils._requiere_admin
 def admin_crear_usuario():
-    """El admin crea un usuario nuevo con rol a elegir."""
+    """El admin crea un usuario nuevo con rol a elegir (y, opcional, activo: false)."""
     data     = request.get_json(force=True, silent=True) or {}
-    username = data.get('username', '').strip()
-    email    = data.get('email', '').strip().lower()
-    password = data.get('password', '')
+    if not isinstance(data, dict):
+        return jsonify({'ok': False, 'error': 'Datos no válidos'}), 400
+    username = str(data.get('username') or '').strip()
+    email    = str(data.get('email') or '').strip().lower()
+    password = str(data.get('password') or '')
     rol      = data.get('rol', 'registrado')
+    activo   = data.get('activo', True)
 
     if rol not in ('registrado', 'admin'):
         return jsonify({'ok': False, 'error': 'Rol no válido'}), 400
+    if not isinstance(activo, bool):
+        return jsonify({'ok': False, 'error': 'Estado no válido'}), 400
     if not username or not email or not password:
         return jsonify({'ok': False, 'error': 'Todos los campos son obligatorios'}), 400
     if len(password) < 6:
         return jsonify({'ok': False, 'error': 'La contraseña debe tener al menos 6 caracteres'}), 400
 
     try:
-        auth_utils._col_usuarios.insert_one({
+        res = auth_utils._col_usuarios.insert_one({
             'username':       username,
             'email':          email,
             'password_hash':  auth_utils._hash_password(password),
             'rol':            rol,
-            'activo':         True,
+            'activo':         activo,
             'fecha_registro': datetime.utcnow(),
             'ultimo_acceso':  None,
         })
-        return jsonify({'ok': True, 'mensaje': f'Usuario {username} creado'})
+        return jsonify({'ok': True, 'mensaje': f'Usuario {username} creado', 'id': str(res.inserted_id)})
     except DuplicateKeyError:
         return jsonify({'ok': False, 'error': 'El email o nombre de usuario ya está en uso'}), 409
     except Exception:
@@ -302,9 +397,15 @@ def admin_crear_usuario():
 def admin_editar_usuario(user_id):
     """Edita rol, estado activo, username, email o resetea contraseña."""
     data = request.get_json(force=True, silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'ok': False, 'error': 'Datos no válidos'}), 400
+    oid = _oid(user_id)
+    if oid is None:
+        return jsonify({'ok': False, 'error': 'Identificador no válido'}), 400
 
-    if user_id == session.get('user_id'):
-        if data.get('rol') and data['rol'] != 'admin':
+    yo = _soy_yo(oid)
+    if yo:
+        if 'rol' in data and data['rol'] != 'admin':
             return jsonify({'ok': False, 'error': 'No puedes quitarte el rol de administrador a ti mismo'}), 400
         if data.get('activo') is False:
             return jsonify({'ok': False, 'error': 'No puedes desactivar tu propia cuenta'}), 400
@@ -314,20 +415,32 @@ def admin_editar_usuario(user_id):
         cambios['rol'] = data['rol']
     if 'activo' in data and isinstance(data['activo'], bool):
         cambios['activo'] = data['activo']
-    if 'username' in data and data['username'].strip():
+    if isinstance(data.get('username'), str) and data['username'].strip():
         cambios['username'] = data['username'].strip()
-    if 'email' in data and '@' in data['email']:
+    if isinstance(data.get('email'), str) and '@' in data['email']:
         cambios['email'] = data['email'].strip().lower()
-    if 'password_nueva' in data and len(data['password_nueva']) >= 6:
+    if isinstance(data.get('password_nueva'), str) and len(data['password_nueva']) >= 6:
         cambios['password_hash'] = auth_utils._hash_password(data['password_nueva'])
 
     if not cambios:
         return jsonify({'ok': False, 'error': 'Sin cambios válidos'}), 400
 
     try:
-        result = auth_utils._col_usuarios.update_one({'_id': ObjectId(user_id)}, {'$set': cambios})
+        anterior = auth_utils._col_usuarios.find_one({'_id': oid}, {'password_hash': 0})
+        if not anterior:
+            return jsonify({'ok': False, 'error': 'Usuario no encontrado'}), 404
+        result = auth_utils._col_usuarios.update_one({'_id': oid}, {'$set': cambios})
         if result.matched_count == 0:
             return jsonify({'ok': False, 'error': 'Usuario no encontrado'}), 404
+        auth_utils.marcar_cambiada(oid)          # sus sesiones abiertas toman el cambio ya
+        nombre_ant = anterior.get('username', '')
+        if 'username' in cambios and cambios['username'] != nombre_ant:
+            _migrar_datos(nombre_ant, cambios['username'])
+        if yo:
+            if 'username' in cambios:
+                session['usuario'] = cambios['username']
+            if 'email' in cambios:
+                session['email'] = cambios['email']
         return jsonify({'ok': True, 'mensaje': 'Usuario actualizado'})
     except DuplicateKeyError:
         return jsonify({'ok': False, 'error': 'El email o nombre de usuario ya está en uso'}), 409
@@ -339,11 +452,21 @@ def admin_editar_usuario(user_id):
 @auth_bp.route('/api/admin/usuarios/<user_id>', methods=['DELETE'])
 @auth_utils._requiere_admin
 def admin_eliminar_usuario(user_id):
-    """Elimina un usuario. El admin no puede eliminarse a sí mismo."""
-    if user_id == session.get('user_id'):
+    """Elimina un usuario con su historial y su sesión de obstáculos.
+    El admin no puede eliminarse a sí mismo."""
+    oid = _oid(user_id)
+    if oid is None:
+        return jsonify({'ok': False, 'error': 'Identificador no válido'}), 400
+    if _soy_yo(oid):
         return jsonify({'ok': False, 'error': 'No puedes eliminar tu propia cuenta'}), 400
 
-    result = auth_utils._col_usuarios.delete_one({'_id': ObjectId(user_id)})
+    doc = auth_utils._col_usuarios.find_one({'_id': oid}, {'password_hash': 0})
+    if not doc:
+        return jsonify({'ok': False, 'error': 'Usuario no encontrado'}), 404
+    result = auth_utils._col_usuarios.delete_one({'_id': oid})
     if result.deleted_count == 0:
         return jsonify({'ok': False, 'error': 'Usuario no encontrado'}), 404
-    return jsonify({'ok': True, 'mensaje': 'Usuario eliminado'})
+    auth_utils.olvidar_actividad(oid)
+    auth_utils.marcar_cambiada(oid)              # sus sesiones abiertas se cierran ya
+    n_hist, n_ses = _borrar_datos_de(doc.get('username', ''))
+    return jsonify({'ok': True, 'mensaje': 'Usuario eliminado', 'historial_borrado': n_hist, 'sesion_borrada': n_ses})

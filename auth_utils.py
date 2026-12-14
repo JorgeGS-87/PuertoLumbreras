@@ -21,6 +21,7 @@ Para crear más administradores sobre una base ya existente: crear_admin.py.
 """
 import os
 import secrets
+import time
 from datetime import datetime
 from functools import wraps
 from urllib.parse import urlparse
@@ -164,6 +165,41 @@ def _verificar_password(plaintext: str, hashed: bytes) -> bool:
 
 def _mongo_ok() -> bool:
     return _col_usuarios is not None
+
+
+# ── Actividad en memoria (punto «en línea» de la administración de usuarios) ──
+# Última petición de cada cuenta, por id. Solo en memoria del proceso: no se
+# escribe en MongoDB y se pierde al reiniciar (hasta la siguiente petición).
+SEGUNDOS_EN_LINEA = 180
+_actividad = {}
+
+
+def marcar_actividad(user_id):
+    if user_id:
+        _actividad[str(user_id)] = time.time()
+
+
+def olvidar_actividad(user_id):
+    _actividad.pop(str(user_id), None)
+
+
+def en_linea(user_id) -> bool:
+    t = _actividad.get(str(user_id))
+    return t is not None and time.time() - t < SEGUNDOS_EN_LINEA
+
+
+# Cuentas que un admin ha cambiado (rol, estado, nombre…) o borrado: hora del cambio.
+# Las sesiones de esa cuenta verificadas antes se vuelven a verificar en su siguiente
+# petición, sin esperar al intervalo normal (auth_bp._sesion_al_dia).
+_cambiadas = {}
+
+
+def marcar_cambiada(user_id):
+    _cambiadas[str(user_id)] = time.time()
+
+
+def cambiada_desde(user_id) -> float:
+    return _cambiadas.get(str(user_id), 0.0)
 
 
 def _usuario_a_dict(doc) -> dict:

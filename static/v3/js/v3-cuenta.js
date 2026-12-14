@@ -70,6 +70,23 @@
         return sesion;
     }
 
+    // ── Latido (fase 5) ──────────────────────────────────────────────────────
+    // Cada minuto, con la pestaña visible y una cuenta: mantiene el punto «en línea»
+    // de /usuarios y aplica lo que haya cambiado un admin (rol, nombre; si borró o
+    // desactivó la cuenta, el servidor ya ha cerrado la sesión).
+    const LATIDO_MS = 60000;
+    async function latido() {
+        if (esInvitado() || document.hidden) return;
+        const d = await pedir('/api/auth/me');
+        if (!d.ok && d.error === 'No se puede conectar con el servidor') return;
+        const ahora = d.ok && d.autenticado ? { rol: d.rol, usuario: d.usuario, invitado: !!d.invitado } : null;
+        if (ahora && ahora.rol === sesion.rol && ahora.usuario === sesion.usuario && !ahora.invitado) return;
+        const antes = sesion.rol;
+        await refrescarSesion();
+        if (!ahora || ahora.invitado) aviso('Tu sesión se ha cerrado. Vuelve a iniciar sesión.', 'warning', 5000);
+        else if (ahora.rol !== antes) aviso(`Tu cuenta ahora es: ${NOMBRE_ROL[ahora.rol] || ahora.rol}`, 'info', 5000);
+    }
+
     // ── Cabecera: botón y menú de cuenta ─────────────────────────────────────
     const NOMBRE_ROL = { invitado: 'Invitado', registrado: 'Usuario registrado', admin: 'Administrador' };
 
@@ -268,6 +285,8 @@
     // ── Arranque ─────────────────────────────────────────────────────────────
     function iniciar() {
         pintarCuenta();
+        setInterval(latido, LATIDO_MS);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) latido(); });
         iniciarEstado();
         $$('[data-v3-acceso]').forEach(iniciarAcceso);
         iniciarMiCuenta();

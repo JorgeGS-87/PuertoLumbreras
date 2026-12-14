@@ -869,3 +869,83 @@ V3 - FASE 4: CAPAS, MOMENTO, HISTORIAL Y AYUDA (14/12/2026)
 [NOTA]   La ruta solo se recalcula con Cómo llegar abierto (como en la
          fase 3); al volver al panel se recalcula con el Momento vigente.
 [PENDIENTE] Tutorial propio de la v3 (hoy abre el de la v1).
+
+========================================================================
+V3 - FASE 5: ACCESO Y USUARIOS (14/12/2026)
+========================================================================
+[HECHO]  Arreglo de Cómo llegar (pedido tras la fase 4; corrige la NOTA de la
+         fase 4): la ruta ya no se quita del mapa al cerrar el panel o abrir
+         otro. Mientras haya origen y destino se recalcula ante cualquier
+         cambio (Momento, calendario, obstáculos, eventos, capa compartida
+         por socket, hora) aunque Cómo llegar esté cerrado; si el cálculo
+         falla, la ruta se quita. La ✕ de Cómo llegar borra origen, destino y
+         ruta. Al recalcular solo se reencuadra el mapa si cambian los puntos.
+         (Decisión de Yerma: «Visible siempre».)
+[HECHO]  /acceso (Acceso.dc.html): pantalla completa sin cabecera; a la
+         izquierda el muro inclinado (-12°) de los 4 logotipos de
+         static/img/oficiales/v3/ con la capa rgba(18,20,23,.42) y el lema;
+         a la derecha el mismo formulario que el modal de /v3 (pestañas azul
+         / índigo, mismos textos) y "o" + "Entrar como invitado". ?tab=crear
+         abre Crear cuenta; ?next= solo rutas internas y vuelve a next o a
+         /v3. _destino_seguro rechaza además espacios y caracteres de
+         control ("/\t/evil" el navegador lo convierte en "//evil"), /acceso
+         y más de 500 caracteres.
+[HECHO]  /usuarios (Usuarios.dc.html, v3-usuarios.js): 4 estadísticas,
+         búsqueda (sin acentos ni mayúsculas), filtros de rol y estado,
+         tabla con punto en línea (refresco cada 30 s con
+         /api/admin/usuarios/online), panel lateral de edición y alta
+         (solo se envían los campos cambiados), confirmación antes de borrar.
+         La cuenta propia sale marcada "(tú)" y no deja quitarse el rol,
+         desactivarse ni borrarse.
+[HECHO]  Servidor (/api/admin/usuarios*):
+         - Hueco corregido: "no a ti mismo" comparaba texto, y el mismo id en
+           mayúsculas (ObjectId lo acepta) permitía borrarse o quitarse el
+           rol. Ahora se compara ObjectId. Id no válido → 400 (antes 500).
+         - Al borrar una cuenta se borran su historial y su sesión de
+           obstáculos (decisión de Yerma); antes los heredaba una cuenta nueva
+           con el mismo nombre. Al renombrar desde el admin se mueven (antes
+           quedaban huérfanos).
+         - Alta: acepta activo (true/false) y devuelve el id.
+         - Las sesiones siguen los cambios del admin: una cuenta borrada o
+           desactivada pierde la sesión y un rol/nombre cambiado se aplica sin
+           salir (antes se conservaban hasta cerrar sesión). Se verifica en
+           MongoDB como mucho cada 30 s, y al momento si el admin acaba de
+           cambiar esa cuenta. /v3 lo nota con un latido cada 60 s
+           (/api/auth/me, solo con cuenta y pestaña visible).
+         - "En línea" = actividad real (decisión de Yerma): última petición en
+           los últimos 3 min, en memoria (no se escribe en MongoDB); al cerrar
+           sesión deja de estarlo. Se pierde al reiniciar el servidor hasta la
+           siguiente petición. El panel de la v1 usa la misma API y también lo
+           muestra así.
+[HECHO]  tests/test_v3_usuarios.py (41 tests) con tests/mongo_falso.py
+         (colección de usuarios en memoria; no toca MongoDB): no borrarse ni
+         quitarse el rol (también con id en mayúsculas), id no válido, 404,
+         permisos por rol, alta/duplicados, borrado con historial, renombrado,
+         sesión que sigue los cambios al momento, en línea, páginas y ?next=.
+[VERIFICADO] pytest: 219 passed.
+[VERIFICADO] Playwright (servidor de prueba en 5055 con copia de la BD y
+         cuentas simuladas en memoria, sin MongoDB):
+         Ruta con Cómo llegar cerrado: Momento (1728 tramos con factor),
+         calendario (14/12 festivo → 439), desactivar, obstáculo bloqueado
+         (la ruta lo evita, el mapa no salta), evento, capa compartida por
+         socket (luis recalcula al crear y al borrar ana), la ✕ quita ruta y
+         marcadores, y sin ruta un obstáculo no pide ruta.
+         /acceso: 12 logos cargados, capa rgba(18,20,23,.42), colores y
+         textos iguales al modal, ?tab=crear, contraseña mala, cuenta
+         desactivada, next interno, next //evil y /\t/evil → /v3, crear
+         cuenta con next, invitado con next, móvil 390 px.
+         /usuarios: sin sesión → /acceso?next=/usuarios; registrado e
+         invitado → 403; estadísticas, búsqueda «MÁR», filtros; luis entra y
+         sale → punto verde y gris; cuenta propia bloqueada en la interfaz y
+         en la API (también con id en mayúsculas); alta con validaciones y
+         duplicado; editar (nombre, rol, activa, contraseña) y entrar con la
+         nueva; ana pasa a admin sin salir; borrar con confirmación
+         (Cancelar / Eliminar) borra su historial y su sesión cae al momento.
+         Fase 4 repetida sin cambios. /, /v2.0, /v2.1, /admin/usuarios → 200.
+         0 errores JS.
+[NOTA]   La maqueta de /usuarios tiene su propia cabecera ("GeoRuta ·
+         Cuentas" y "Volver al mapa"); se ha conservado además el menú de
+         cuenta de la v3 (Cerrar sesión).
+[NOTA]   La actividad "en línea" está en memoria del proceso: con varios
+         procesos (gunicorn con workers) habría que llevarla a un almacén
+         común.
