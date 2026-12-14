@@ -44,10 +44,23 @@
     // ── Mapas base (los 8 de map-config.js) ──────────────────────────────────
     const MUESTRAS = {     // colores de la maqueta para la miniatura
         'OpenStreetMap': '#f2efe8', 'PNOA (IGN)': '#6b7a55', 'Mapa Topo. (IGN)': '#efe6cf', 'OpenTopoMap': '#dfe8c9',
-        'Topográfico (ESRI)': '#e9e4d6', 'Calles (ESRI)': '#f7f3ea', 'Satélite (ESRI)': '#4d5a40', 'CartoDB Voyager': '#f4f1ec',
+        'Topográfico (ESRI)': '#e9e4d6', 'Calles (ESRI)': '#f7f3ea', 'Satélite (ESRI)': '#4d5a40', 'Mapa base IGN': '#efeae0',
     };
     const NOMBRES = { 'Mapa Topo. (IGN)': 'Topográfico IGN', 'Topográfico (ESRI)': 'Topo Esri', 'Calles (ESRI)': 'Calles Esri', 'Satélite (ESRI)': 'Satélite Esri' };
-    const bases = Object.entries(typeof capasBase !== 'undefined' ? capasBase : {}).map(([clave, capa]) => {
+    // CARTO ya no sirve teselas sin clave (salen con «API KEY REQUIRED»): en la v3 CartoDB Voyager
+    // se cambia por el mapa base del IGN. map-config.js (compartido con la v1) no se toca.
+    const capaIGNBase = L.tileLayer('https://www.ign.es/wmts/ign-base?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0' +
+        '&LAYER=IGNBaseTodo&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible' +
+        '&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg',
+        { attribution: '© Instituto Geográfico Nacional de España — IGN Base', maxZoom: 19 });
+    const basesV3 = Object.entries(typeof capasBase !== 'undefined' ? capasBase : {}).map(([clave, capa]) =>
+        /CartoDB Voyager/.test(clave) ? ['Mapa base IGN', capaIGNBase] : [clave, capa]);
+    if (typeof controlCapas !== 'undefined' && typeof capaCartoVoyager !== 'undefined') {
+        if (map.hasLayer(capaCartoVoyager)) { map.removeLayer(capaCartoVoyager); capaIGNBase.addTo(map); }
+        controlCapas.removeLayer(capaCartoVoyager);
+        controlCapas.addBaseLayer(capaIGNBase, 'Mapa base IGN');
+    }
+    const bases = basesV3.map(([clave, capa]) => {
         const limpio = clave.replace(/^[^\p{L}\p{N}]+/u, '').trim();      // sin el emoji inicial
         return { clave, capa, nombre: NOMBRES[limpio] || limpio, muestra: MUESTRAS[limpio] || '#e7e5e0' };
     });

@@ -1011,6 +1011,87 @@ V3 - FASE 6A: TABLA (CONSULTA Y EXPORTAR) (14/12/2026)
          avisa de los cambios (p. ej. modificado_por → modificado).
 [NOTA]   Los mapas base de CARTO sin clave salen con marca de agua: /tabla
          usa OpenStreetMap por defecto.
-[PENDIENTE] Fase 6b: importar, editar (copias en backups/, reconstruir el
+[HECHO]  (en la Fase 6b) Fase 6b: importar, editar (copias en backups/, reconstruir el
          grafo, deshacer), geoprocesos con resultado persistente en
          DB/capas y la decisión C.
+
+================================================================================
+V3 - FASE 6B: TABLA (EDICIÓN, IMPORTAR Y PROCESOS) (14/12/2026)
+================================================================================
+[HECHO]  Almacén DB/capas (almacen_capas.py, decisión C): vias.gpkg y
+         puntos_interes.gpkg se crean desde los zip de static/data si faltan;
+         capas de usuario u<n>.gpkg e indice.json (nombre, SRC, autor,
+         versión, estilo, solo_registrados). Escritura atómica. Carpetas
+         configurables (GEORUTA_DIR_CAPAS, GEORUTA_DIR_BACKUPS_CAPAS): los
+         tests y el servidor de prueba usan carpetas temporales.
+[HECHO]  Edición (solo admin) de vías, POIs y capas de usuario en /tabla:
+         celdas (doble clic), añadir objetos (puntos, líneas, polígonos),
+         mover/añadir/borrar vértices, borrar objetos, campos nuevos y
+         borrados (los que usan las rutas y el mapa están protegidos),
+         calculadora de campos. Guardar en bloque con control de versión
+         (409 si otra persona cambió la capa). Copia previa en
+         backups/capas antes de cada cambio; deshacer hasta 20 y volver al
+         original (zip para vías/POIs, la copia de creación para las de
+         usuario).
+[HECHO]  Al guardar vías se reconstruye el grafo de rutas (~1-2 s); al
+         guardar POIs se rehace el diccionario del mapa. Socket
+         tabla_capa_actualizada: /tabla recarga la capa y /v3 recarga vías
+         o POIs con un aviso.
+[HECHO]  Importar (admin): GeoPackage, Shapefile en zip, GeoJSON, KML/KMZ,
+         CSV con X/Y (separador y coma decimal detectados, SRC sugerido) y
+         estilos QML. Límites: 50 MB, 50.000 objetos, 100 campos. Valida
+         SRC (lista cerrada), geometrías (repara las inválidas, pide elegir
+         si hay mezcla), que caiga en España, nombres de campo; reproyecta a
+         EPSG:4258.
+[HECHO]  Procesos (admin, uno a la vez, 409 si hay otro en marcha): Buffer
+         (hasta 5 km), Recortar, Intersección, Diferencia, Disolver, Combinar
+         (hasta 10 capas), Nueva capa vacía y Reproyectar. Resultado como
+         capa nueva en DB/capas, visible para todos en solo lectura,
+         editable solo por el admin. Renombrar y eliminar capas de usuario
+         (el archivo eliminado va a backups/capas/eliminadas).
+[HECHO]  Retoque 1: el test que abre el proyecto con QGIS 3.34 se salta si
+         no encuentra QGIS (GEORUTA_QGIS_PYTHON, Program Files, OSGeo4W o
+         PATH).
+[HECHO]  Retoque 2: campo «Nombre del archivo» en el diálogo de exportar el
+         proyecto (por defecto georuta_proyecto_<fecha>; caracteres no
+         permitidos en Windows, nombres reservados, punto o espacio final y
+         longitud validados en el navegador y en el servidor; .gpkg al
+         final). El proyecto incrustado apunta a ese nombre. Nota: «No
+         cambies el nombre después: el proyecto de QGIS dejaría de encontrar
+         las capas».
+[HECHO]  Retoque 3: en /v3 CARTO Voyager servía «API KEY REQUIRED»; se
+         sustituye por el «Mapa base IGN» (WMTS ign-base, sin clave). Créditos
+         actualizados.
+[VERIFICADO] pytest: 376 passed (36 nuevos de edición/importar/procesos).
+         Playwright (servidor de prueba con DB/capas temporal): edición de
+         celda en vías (número inválido rechazado), guardar con grafo
+         reconstruido y aviso por socket en /v3, deshacer, POI añadido,
+         movido y borrado, campo nuevo y descartar, importar GeoJSON, CSV en
+         UTM y QML, calculadora ($area y error de sintaxis), buffer de la
+         selección, recortar, reproyectar, nueva capa con una línea
+         dibujada, renombrar y eliminar, exportar con nombre propio (nombre
+         inválido rechazado), volver al original; registrado con todo
+         deshabilitado y 403 en la API; /, /v2.0, /v2.1, /v3 → 200; 0
+         errores JS. QGIS 3.34 abre el proyecto exportado: 15 capas válidas
+         (la reproyectada en EPSG:25830) y el proyecto incrustado.
+[NOTA]   CARTO: en la v1 pasa lo mismo («API KEY REQUIRED» en Voyager); no
+         se ha tocado la v1 (map-config.js es compartido).
+[NOTA]   DB/capas no choca con sincronizar_db.py (solo escribe en
+         DB/originales). DB/capas/ añadido a .gitignore.
+[NOTA]   En vias.gpkg todas las vías quedan como MultiLineString (las
+         geometrías son las mismas). La v1 usa también las vías y POIs
+         editados (mismo grafo del servidor); «eliminar vías» de la v1
+         vuelve a las del gpkg. Si hay vías personalizadas cargadas, la
+         edición se guarda pero el grafo no cambia (aviso «Cargar vías»).
+[NOTA]   Obstáculos y eventos no se editan en /tabla (se gestionan en el
+         mapa). Las capas importadas y los resultados heredan
+         «solo registrados».
+[NOTA]   Las capas reproyectadas se guardan en su SRC: GeoPackage y Shapefile
+         se exportan en él; el mapa y la API siguen en EPSG:4258.
+[NOTA]   El estilo QML se guarda entero (QGIS lo ve completo); en el mapa
+         web se aplica simplificado (símbolo único, categorías o rangos).
+[NOTA]   El bloqueo de procesos es por proceso del servidor (vale con un
+         único proceso, como ahora).
+[NOTA]   Corregido en la tabla: el doble clic en una celda se reconoce por
+         el contador de clics (el primer clic repinta las filas y el
+         navegador no lanzaba «dblclick»).

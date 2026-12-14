@@ -159,7 +159,7 @@ def test_v3_paneles_y_creditos(app, monkeypatch):
     assert 'Proyecto PID2023-149468NB-I00 financiado por MICIU/AEI/10.13039/501100011033 y por FEDER, UE' in html
     for logo in ('upm_oscuro.png', 'etsitgc_oscuro.png', 'twiner_oscuro.png', 'miciu_ue_aei_oscuro.png'):
         assert f'img/oficiales/v3/{logo}' in html
-    for texto in ('OpenStreetMap', 'CartoCiudad', 'PNOA', 'Esri', 'CARTO', 'OpenTopoMap', 'jorge.gsanz@alumnos.upm.es'):
+    for texto in ('OpenStreetMap', 'CartoCiudad', 'PNOA', 'Esri', 'Mapa base IGN', 'OpenTopoMap', 'jorge.gsanz@alumnos.upm.es'):
         assert texto in html
     assert 'TomTom' not in html                                # sin tráfico real configurado
     for js in ('js/temporal/time.js', 'v3-momento-reglas.js', 'v3-capas.js', 'v3-momento.js', 'v3-historial.js', 'v3-ayuda.js'):

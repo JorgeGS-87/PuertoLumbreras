@@ -117,7 +117,7 @@ def _categorizado(campo, categorias, simbolos, tipo_valor='string'):
             f'<categories>{cats}</categories><symbols>{"".join(simbolos)}</symbols></renderer-v2>')
 
 
-def renderer_capa(tipo, gdf, campo_tipo_poi='tipo'):
+def renderer_capa(tipo, gdf, campo_tipo_poi='tipo', color=None):
     """Elemento <renderer-v2> para la capa (tipo: vias, pois, obstaculos, eventos u otra)."""
     if tipo == 'vias':
         s = simbologia()['vias']
@@ -138,7 +138,7 @@ def renderer_capa(tipo, gdf, campo_tipo_poi='tipo'):
         sims = [hacer(str(i), NIVELES[n][1]) for i, n in enumerate((1, 2, 3))]
         return _categorizado('nivel_val', cats, sims, 'integer')
     geom = _tipo_geom(gdf)
-    color = '#7c3aed'
+    color = color or '#7c3aed'
     simbolo = {'linea': _simbolo_linea('0', color, 2), 'poligono': _simbolo_poligono('0', color)}.get(
         geom, _simbolo_punto('0', color))
     return f'<renderer-v2 type="singleSymbol" symbollevels="0" enableorderby="0" forceraster="0" referencescale="-1"><symbols>{simbolo}</symbols></renderer-v2>'

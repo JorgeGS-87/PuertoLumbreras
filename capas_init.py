@@ -26,8 +26,19 @@ def cargar_capas_arranque():
         log.exception("No se pudieron cargar las vías por defecto")
 
     # ── Puntos de interés ────────────────────────────────────────────────────
+    # Fase 6b: si existe DB/capas/puntos_interes.gpkg (editado en /tabla), de ahí
+    dic_tabla = None
+    try:
+        import almacen_capas
+        dic_tabla = almacen_capas.pois_por_tipo()
+    except Exception:
+        log.exception("No se pudo leer DB/capas/puntos_interes.gpkg: se usa el zip")
     puntos_path = os.path.join('static', 'data', 'PuntosDinteres.zip')
-    if os.path.exists(puntos_path):
+    if dic_tabla:
+        with state._puntos_lock:
+            state.PuntosDinteres_dic.update(dic_tabla)
+        log.info("Puntos de interés cargados de DB/capas: %d capas", len(dic_tabla))
+    elif os.path.exists(puntos_path):
         try:
             nuevo_dic, _, _ = leer_puntos_zip(puntos_path)
             if nuevo_dic:

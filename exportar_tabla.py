@@ -15,7 +15,10 @@ Escritura de las exportaciones de /tabla (fase 6a).
   kml       EPSG:4326 (lo exige el formato); Name = nombre del objeto
   csv       atributos sin geometría, UTF-8 con BOM (se abre bien en Excel)
 
-Todas las funciones reciben GeoDataFrames en EPSG:4258 con columna fid.
+Todas las funciones reciben GeoDataFrames en EPSG:4258 con columna fid. GPKG y
+Shapefile se escriben en el SRC de almacenamiento de cada capa (capa['src'], 4258
+salvo las capas reproyectadas); el proyecto QGIS usa 4258 y reproyecta al vuelo.
+Una capa con estilo QML importado (capa['qml']) lo usa en vez del de la web.
 """
 import binascii
 import io
@@ -25,6 +28,7 @@ import os
 import re
 import sqlite3
 import uuid
+import warnings
 import zipfile
 from datetime import datetime
 
@@ -117,26 +121,44 @@ _EXT_METADATOS = 'http://www.geopackage.org/spec120/#extension_metadata'
 
 
 def _escribir_capa_gpkg(ruta, capa):
+    src = capa.get('src') or SRC
     gdf = _preparar(capa['gdf'])
+    if gdf.crs is not None and CRS(gdf.crs) != CRS(src):
+        gdf = gdf.to_crs(src)
     if len(gdf):
         gdf.to_file(ruta, driver='GPKG', layer=capa['tabla'], schema=_schema_texto(gdf), encoding='utf-8')
     else:
         # GeoPandas no escribe capas vacías con tipo: se crea con fiona
         props = {c: ('int' if c == 'fid' else 'str') for c in gdf.columns if c != 'geometry'}
         geom = {'punto': 'Point', 'linea': 'LineString', 'poligono': 'Polygon'}[capa['geom']]
-        with fiona.open(ruta, 'w', driver='GPKG', layer=capa['tabla'], crs=SRC,
+        with fiona.open(ruta, 'w', driver='GPKG', layer=capa['tabla'], crs_wkt=CRS(src).to_wkt(),
                         schema={'geometry': geom, 'properties': props}):
             pass
     return gdf
 
 
+_RE_RENDERER = re.compile(r'<renderer-v2\b.*?</renderer-v2>', re.S)
+
+
+def renderer_de_qml(texto):
+    """El elemento <renderer-v2> de un QML (para el proyecto incrustado), o None."""
+    m = _RE_RENDERER.search(texto or '')
+    return m.group(0) if m else None
+
+
 def _anadir_estilo_y_metadatos(con, capa, gdf):
-    renderer = estilos_qgis.renderer_capa(capa['tipo_estilo'], gdf)
+    propio = capa.get('qml')
+    renderer = renderer_de_qml(propio) if propio else None
+    if renderer:
+        qml_texto = propio
+    else:
+        renderer = estilos_qgis.renderer_capa(capa['tipo_estilo'], gdf, color=capa.get('color'))
+        qml_texto = estilos_qgis.qml(renderer)
     con.execute(
         'INSERT INTO layer_styles (f_table_catalog, f_table_schema, f_table_name, f_geometry_column, '
         'styleName, styleQML, styleSLD, useAsDefault, description, owner, ui) '
         "VALUES ('', '', ?, 'geom', ?, ?, '', 1, ?, 'GeoRuta', '')",
-        (capa['tabla'], capa['nombre'][:30], estilos_qgis.qml(renderer), f'Estilo GeoRuta: {capa["nombre"]}'))
+        (capa['tabla'], capa['nombre'][:30], qml_texto, f'Estilo GeoRuta: {capa["nombre"]}'))
     cur = con.execute("INSERT INTO gpkg_metadata (md_scope, md_standard_uri, mime_type, metadata) "
                       "VALUES ('dataset', 'http://mrcc.com/qgis.dtd', 'text/xml', ?)",
                       (estilos_qgis.qmd(capa['metadatos']),))
@@ -182,6 +204,21 @@ _SRS_XML = ('<spatialrefsys nativeFormat="Wkt"><wkt>' + escape(_WKT_4258) + '</w
             '<proj4>+proj=longlat +ellps=GRS80 +no_defs</proj4><srsid>3204</srsid><srid>4258</srid>'
             '<authid>EPSG:4258</authid><description>ETRS89</description><projectionacronym>longlat</projectionacronym>'
             '<ellipsoidacronym>EPSG:7019</ellipsoidacronym><geographicflag>true</geographicflag></spatialrefsys>')
+
+
+def srs_xml(src):
+    """<spatialrefsys> de QGIS para un SRC EPSG (QGIS lo resuelve por authid y wkt)."""
+    crs = CRS(src)
+    if crs.to_epsg() == 4258:
+        return _SRS_XML
+    epsg = crs.to_epsg()
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', UserWarning)      # PROJ avisa de que proj4 es aproximado
+        proj4 = crs.to_proj4() or ''
+    return ('<spatialrefsys nativeFormat="Wkt"><wkt>' + escape(crs.to_wkt()) + '</wkt>'
+            f'<proj4>{escape(proj4)}</proj4><srid>{epsg}</srid><authid>EPSG:{epsg}</authid>'
+            f'<description>{escape(crs.name)}</description>'
+            f'<geographicflag>{"true" if crs.is_geographic else "false"}</geographicflag></spatialrefsys>')
 _GEOM_QGIS = {'punto': ('Point', 'Point'), 'linea': ('Line', 'LineString'), 'poligono': ('Polygon', 'Polygon')}
 
 
@@ -205,11 +242,11 @@ def _incrustar_proyecto(con, proyecto, escritas, renderers):
             f'<maplayer type="vector" geometry="{geometria}" wkbType="{_wkb_type(gdf, capa["geom"])}" '
             f'styleCategories="AllStyleCategories" hasScaleBasedVisibilityFlag="0" readOnly="0" labelsEnabled="0">'
             f'<id>{lid}</id><datasource>{escape(fuente)}</datasource>'
-            f'<layername>{escape(capa["nombre"])}</layername><srs>{_SRS_XML}</srs>'
+            f'<layername>{escape(capa["nombre"])}</layername><srs>{srs_xml(capa.get("src") or SRC)}</srs>'
             f'<resourceMetadata>{estilos_qgis.recurso_metadatos(capa["metadatos"])}</resourceMetadata>'
             f'<provider encoding="UTF-8">ogr</provider>{renderer}</maplayer>')
-        if len(gdf) and capa.get('visible', True):
-            b = gdf.total_bounds
+        if len(capa['gdf']) and capa.get('visible', True):
+            b = capa['gdf'].total_bounds              # en 4258, el SRC del proyecto
             extension = b if extension is None else [min(extension[0], b[0]), min(extension[1], b[1]),
                                                      max(extension[2], b[2]), max(extension[3], b[3])]
     if extension is None:
@@ -269,8 +306,10 @@ def nombres_dbf(columnas):
     return renombrado, avisos
 
 
-def escribir_shp_zip(ruta_zip, gdf, nombre, carpeta):
+def escribir_shp_zip(ruta_zip, gdf, nombre, carpeta, src=SRC):
     gdf = _preparar(gdf)
+    if gdf.crs is not None and CRS(gdf.crs) != CRS(src):
+        gdf = gdf.to_crs(src)
     renombrado, avisos = nombres_dbf([c for c in gdf.columns if c != 'geometry'])
     gdf = gdf.rename(columns=renombrado)
     base = os.path.join(carpeta, nombre)
@@ -279,7 +318,7 @@ def escribir_shp_zip(ruta_zip, gdf, nombre, carpeta):
         gdf.to_file(base + '.shp', driver='ESRI Shapefile', encoding='utf-8', schema=schema)
     else:
         geom = 'Point'
-        with fiona.open(base + '.shp', 'w', driver='ESRI Shapefile', crs=SRC, encoding='utf-8',
+        with fiona.open(base + '.shp', 'w', driver='ESRI Shapefile', crs_wkt=CRS(src).to_wkt(), encoding='utf-8',
                         schema={'geometry': geom, 'properties': {c: 'str' for c in gdf.columns if c != 'geometry'}}):
             pass
     with open(base + '.cpg', 'w', encoding='ascii') as fh:
@@ -316,3 +355,39 @@ def escribir_csv(ruta, gdf):
 def nombre_seguro(texto):
     t = re.sub(r'[^\w\-]+', '_', texto, flags=re.UNICODE).strip('_')
     return t[:60] or 'capa'
+
+
+def nombre_ascii(texto):
+    """Nombre de tabla ASCII en minúsculas (como espera QGIS): «Buffer 50 m · Vías» → buffer_50_m_vias."""
+    import unicodedata
+    t = unicodedata.normalize('NFKD', str(texto)).encode('ascii', 'ignore').decode('ascii').lower()
+    t = re.sub(r'[^a-z0-9]+', '_', t).strip('_')
+    return (t[:50] or 'capa')
+
+
+# Caracteres que Windows no admite en un nombre de archivo, y nombres reservados
+_PROHIBIDOS_WINDOWS = set('<>:"/\\|?*')
+_RESERVADOS_WINDOWS = {'CON', 'PRN', 'AUX', 'NUL'} | {f'COM{i}' for i in range(1, 10)} | {f'LPT{i}' for i in range(1, 10)}
+
+
+def validar_nombre_archivo(texto, extension='.gpkg'):
+    """Nombre de archivo válido en Windows, con la extensión al final.
+    Lanza ValueError con el motivo si no lo es."""
+    if not isinstance(texto, str):
+        raise ValueError('Escribe el nombre del archivo')
+    nombre = texto.strip()
+    if nombre.lower().endswith(extension):
+        nombre = nombre[:-len(extension)].rstrip()
+    if not nombre:
+        raise ValueError('Escribe el nombre del archivo')
+    malos = sorted({c for c in nombre if c in _PROHIBIDOS_WINDOWS or ord(c) < 32})
+    if malos:
+        vistos = ' '.join(repr(c)[1:-1] if ord(c) < 32 else c for c in malos)
+        raise ValueError(f'El nombre no puede llevar estos caracteres: {vistos}')
+    if nombre.endswith('.') or nombre.endswith(' '):
+        raise ValueError('El nombre no puede terminar en punto ni en espacio')
+    if nombre.split('.')[0].upper() in _RESERVADOS_WINDOWS:
+        raise ValueError(f'«{nombre}» es un nombre reservado en Windows')
+    if len(nombre) > 120:
+        raise ValueError('El nombre es demasiado largo (120 caracteres como máximo)')
+    return nombre + extension

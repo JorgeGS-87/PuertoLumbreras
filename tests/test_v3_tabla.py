@@ -15,8 +15,29 @@ import fiona
 import pytest
 
 USUARIOS = {'invitado': 'Invitado', 'registrado': 'ana', 'admin': 'admin'}
-QGIS_BAT = r'C:\Program Files\QGIS 3.34.12\bin\python-qgis-ltr.bat'
 COMPROBAR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'qgis', 'comprobar_gpkg.py')
+
+
+def _python_qgis():
+    """Lanzador del Python de QGIS: GEORUTA_QGIS_PYTHON, las carpetas habituales de
+    Windows (QGIS x.y o OSGeo4W) o el PATH. None si no hay QGIS (otro equipo, CI)."""
+    import glob
+    import shutil
+    propio = os.environ.get('GEORUTA_QGIS_PYTHON')
+    if propio:
+        return propio if os.path.exists(propio) else None
+    candidatos = []
+    for raiz in (os.environ.get('ProgramFiles', r'C:\Program Files'), r'C:\OSGeo4W', r'C:\OSGeo4W64'):
+        candidatos += sorted(glob.glob(os.path.join(raiz, 'QGIS *', 'bin', 'python-qgis*.bat')), reverse=True)
+        candidatos += glob.glob(os.path.join(raiz, 'bin', 'python-qgis*.bat'))
+    for nombre in ('python-qgis-ltr', 'python-qgis'):
+        encontrado = shutil.which(nombre)
+        if encontrado:
+            candidatos.append(encontrado)
+    return candidatos[0] if candidatos else None
+
+
+PYTHON_QGIS = _python_qgis()
 
 
 @pytest.fixture()
@@ -68,8 +89,10 @@ def _datos(app):
 def test_capas_segun_rol(app, rol, esperadas):
     d = _cliente(app, rol).get('/api/tabla/capas').get_json()
     assert [c['id'] for c in d['capas']] == esperadas
-    assert all(c['src'] == 'EPSG:4258' and c['editable'] is False for c in d['capas'])
-    assert d['editable'] is False
+    # Solo el admin edita, y solo vías, POIs y capas de usuario (fase 6b)
+    assert all(c['src'] == 'EPSG:4258' and c['editable'] is (rol == 'admin' and c['id'] in ('vias', 'pois'))
+               for c in d['capas'])
+    assert d['editable'] is (rol == 'admin')
 
 
 @pytest.mark.parametrize('rol', [None, 'invitado'])
@@ -94,9 +117,9 @@ def test_vias_en_4258_con_fid_estable(app):
     ids = [f['id'] for f in d['features']]
     assert len(set(ids)) == 2090 and all(f['id'] == f['properties']['fid'] for f in d['features'])
     assert 6867 in ids                                    # la vía sin fid_ recibe el siguiente libre
-    lon, lat = d['features'][0]['geometry']['coordinates'][0]
+    lon, lat = d['features'][0]['geometry']['coordinates'][0][0]      # MultiLineString en el gpkg
     assert -1.95 < lon < -1.65 and 37.4 < lat < 37.7
-    assert d['capa']['src_archivo'].startswith('EPSG:4326')
+    assert 'EPSG:4326' in d['capa']['src_archivo'] and d['capa']['src_mapa'] == 'EPSG:4258'
     assert ids == [f['id'] for f in _cliente(app).get('/api/tabla/capas/vias').get_json()['features']]
 
 
@@ -106,7 +129,7 @@ def test_pois_reproyectados_de_3857_a_4258(app):
     for f in d['features']:
         lon, lat = f['geometry']['coordinates']
         assert -2.0 < lon < -1.5 and 37.3 < lat < 37.8       # en grados, no en metros (3857)
-    assert d['capa']['src_archivo'].startswith('EPSG:3857')
+    assert 'EPSG:3857' in d['capa']['src_archivo']
     tipos = {c['nombre']: c['tipo'] for c in d['capa']['campos']}
     assert tipos['fid'] == 'entero' and tipos['tipo'] == 'texto'
 
@@ -309,13 +332,14 @@ def test_exportar_capa_vacia(app, tmp_path):
         assert len(capa) == 0 and capa.schema['geometry'] == 'Point'
 
 
-@pytest.mark.skipif(not os.path.exists(QGIS_BAT), reason='QGIS 3.34 no está instalado')
+@pytest.mark.skipif(PYTHON_QGIS is None, reason='QGIS no está instalado en este equipo')
 def test_qgis_abre_el_proyecto_con_estilo_y_metadatos(app, tmp_path):
     _datos(app)
     r = _exportar(_cliente(app, 'admin'), capa='vias', formato='proyecto', alcance='todo',
                   otras=['pois', 'obstaculos', 'eventos'])
     ruta = _gpkg(tmp_path, r)
-    salida = subprocess.run(['cmd', '/c', QGIS_BAT, COMPROBAR, ruta], capture_output=True, text=True,
+    orden = ['cmd', '/c', PYTHON_QGIS] if PYTHON_QGIS.lower().endswith('.bat') else [PYTHON_QGIS]
+    salida = subprocess.run(orden + [COMPROBAR, ruta], capture_output=True, text=True,
                             encoding='utf-8', timeout=240)
     linea = [l for l in salida.stdout.splitlines() if l.startswith('{')]
     assert linea, salida.stderr[-2000:]

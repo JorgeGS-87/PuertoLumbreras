@@ -1,5 +1,5 @@
 /**
- * v3-tabla.js — /tabla (fase 6a): un QGIS reducido de solo lectura.
+ * v3-tabla.js — /tabla (fases 6a y 6b): un QGIS reducido; esta parte es la consulta.
  *
  * Datos: /api/tabla/capas (lista según el rol) y /api/tabla/capas/<id> (GeoJSON en
  * EPSG:4258; el id de cada objeto es su fid). Selección: un único conjunto de fids por
@@ -9,9 +9,13 @@
  * que hay un solo intérprete de expresiones (el del servidor). Lo seleccionado se ve en
  * amarillo en el mapa y en la tabla.
  *
- * Exportar: /api/tabla/exportar con alcance Todo / Filtrado / Selección. Compartir:
- * /tabla?capa=…&filtro=… y /v3?capa=…&sel=fid,fid… (hasta 200). La edición, la
- * importación y los procesos llegan en la fase 6b.
+ * Exportar: /api/tabla/exportar con alcance Todo / Filtrado / Selección (el proyecto
+ * para QGIS con el nombre de archivo que se elija). Compartir: /tabla?capa=…&filtro=…
+ * y /v3?capa=…&sel=fid,fid… (hasta 200).
+ *
+ * La edición, importar y los procesos (solo admin) están en v3-tabla-edicion.js, que
+ * se engancha con window.v3Tabla.ganchos (clics en el mapa y en la tabla, clases de
+ * las filas y celdas) y usa las funciones de window.v3Tabla.
  */
 (function () {
     'use strict';
@@ -36,6 +40,8 @@
         orden: { campo: null, asc: true }, arriba: false, ancla: null,
         filas: [], alcance: 'filtrado',
     };
+    // Los rellena v3-tabla-edicion.js (modo edición del admin)
+    const ganchos = {};
 
     // ── Peticiones ───────────────────────────────────────────────────────────
     async function pedir(url, cuerpo) {
@@ -92,8 +98,27 @@
         }
         return coloresPoi[t];
     }
+    // Estilo QML importado, en lo que entiende el mapa: un color, por categorías o por rangos
+    function colorWeb(capaId, p) {
+        const info = st.capas.find(c => c.id === capaId), e = info && info.estilo_web;
+        if (!e) return null;
+        if (e.tipo === 'unico') return e.color || null;
+        const v = p[e.campo];
+        if (e.tipo === 'categorias') return (v !== null && v !== undefined && e.colores[String(v)]) || e.otro || null;
+        if (e.tipo === 'rangos') {
+            const r = (e.rangos || []).find(x => Number(v) >= x[0] && Number(v) <= x[1]);
+            return r ? r[2] : null;
+        }
+        return null;
+    }
     function estilo(capaId, f) {
         const p = f.properties;
+        const web = colorWeb(capaId, p);
+        if (web) {
+            const g = (st.capas.find(c => c.id === capaId) || {}).geom;
+            return g === 'poligono' ? { color: web, weight: 2, fillColor: web, fillOpacity: 0.2, renderer: lienzo }
+                : { color: web, weight: 2.2, renderer: lienzo };
+        }
         if (capaId === 'vias') {
             const e = typeof obtenerEstiloVia === 'function' ? obtenerEstiloVia(f) : { color: '#64748b', weight: 2 };
             return Object.assign({}, e, { weight: Math.max(e.weight || 1, 1.4), renderer: lienzo });
@@ -108,6 +133,8 @@
         return { color: info ? info.color : '#2563eb', weight: 2, renderer: lienzo };
     }
     function colorPunto(capaId, p) {
+        const web = colorWeb(capaId, p);
+        if (web) return web;
         if (capaId === 'pois') return colorPoi(p.tipo);
         if (capaId === 'obstaculos' || capaId === 'mis_obstaculos') return NIVELES[p.nivel_val] || '#ea580c';
         const info = st.capas.find(c => c.id === capaId);
@@ -147,9 +174,9 @@
         const r = await pedir(`/api/tabla/capas/${encodeURIComponent(capaId)}`);
         if (!r.ok) { aviso(r.error || 'No se pudo cargar la capa', 'error', 4500); return null; }
         if (st.datos[capaId]) map.removeLayer(st.datos[capaId].capa);
-        st.datos[capaId] = construirCapa(capaId, r.features || []);
         const info = st.capas.find(c => c.id === capaId);
-        if (info && r.capa) Object.assign(info, r.capa);
+        if (info && r.capa) Object.assign(info, r.capa);           // antes de pintar: estilo, versión…
+        st.datos[capaId] = construirCapa(capaId, r.features || []);
         const vivos = new Set(st.datos[capaId].porFid.keys());
         st.sel[capaId] = new Set([...(st.sel[capaId] || [])].filter(f => vivos.has(f)));
         repintarCapas();
@@ -158,17 +185,27 @@
     }
 
     // ── Panel de capas ───────────────────────────────────────────────────────
+    const ORIGEN = { importada: 'importada', proceso: 'resultado de un proceso', nueva: 'capa nueva' };
+    function tituloCapa(c) {
+        const partes = [`${GEOM[c.geom] || ''} · ${c.src}`, `origen: ${c.src_archivo}`];
+        if (c.tipo === 'usuario') partes.push(`${ORIGEN[c.origen] || 'capa de usuario'} por ${c.autor || '—'}${c.solo_registrados ? ' · solo registrados' : ''}`);
+        if (c.modificado_por) partes.push(`último cambio: ${c.modificado_por} (${String(c.modificado_en || '').slice(0, 16).replace('T', ' ')})`);
+        partes.push(c.editable ? 'editable (administrador)' : 'solo lectura');
+        return partes.join(' · ');
+    }
     function pintarPanelCapas() {
         $('#v3-tb-capas').innerHTML = st.capas.map(c => `
-            <div class="v3-tb-capa${c.id === st.activa ? ' activa' : ''}" data-capa="${c.id}" title="${escapar(`${GEOM[c.geom] || ''} · ${c.src} · origen: ${c.src_archivo}`)}">
+            <div class="v3-tb-capa${c.id === st.activa ? ' activa' : ''}${c.tipo === 'usuario' ? ' usuario' : ''}" data-capa="${c.id}" title="${escapar(tituloCapa(c))}">
                 <input type="checkbox" ${st.visibles.has(c.id) ? 'checked' : ''} aria-label="Mostrar ${escapar(c.nombre)}">
                 <span class="v3-tb-capa-color ${c.geom}" style="--c:${c.color}"></span>
                 <button type="button" class="v3-tb-capa-nombre">${escapar(c.nombre)}</button>
+                ${ganchos.marcaCapa ? ganchos.marcaCapa(c) : ''}
                 <span class="v3-tb-capa-n">${fmtNum(c.n)}</span>
             </div>`).join('') || '<div class="v3-tb-cargando">No hay capas disponibles.</div>';
         const info = capaActiva();
         $('#v3-tb-capa-activa').textContent = info ? info.nombre : '—';
         $('#v3-tb-capa-src').textContent = info ? ` · ${info.src}` : '';
+        if (ganchos.controles) ganchos.controles();
     }
     $('#v3-tb-capas').addEventListener('click', e => {
         const fila = e.target.closest('[data-capa]');
@@ -233,9 +270,11 @@
         pintarTabla();
         pintarCuenta();
         actualizarEnlaces();
+        if (ganchos.controles) ganchos.controles();
     }
 
     function alClicObjeto(capaId, fid, e) {
+        if (ganchos.clicObjeto && ganchos.clicObjeto(capaId, fid, e)) { L.DomEvent.stopPropagation(e); return; }
         if (st.herr === 'identificar') {
             L.DomEvent.stopPropagation(e);
             identificar(capaId, fid, e.latlng);
@@ -255,6 +294,7 @@
         else aplicar();
     }
     map.on('click', e => {
+        if (ganchos.clicMapa && ganchos.clicMapa(e)) return;
         if (st.herr === 'acercar') map.setZoomAround(e.latlng, map.getZoom() + 1);
         else if (st.herr === 'alejar') map.setZoomAround(e.latlng, map.getZoom() - 1);
         else if (st.herr === 'seleccionar' && selActiva().size && !(e.originalEvent && (e.originalEvent.ctrlKey || e.originalEvent.metaKey))) ponerSeleccion(st.activa, []);
@@ -411,9 +451,12 @@
         let html = `<tr class="v3-tb-hueco" style="height:${desde * ALTO_FILA}px"><td colspan="${cols.length}"></td></tr>`;
         for (let i = desde; i < hasta; i++) {
             const f = st.filas[i], marcada = s.has(f.id);
-            html += `<tr data-fid="${f.id}" aria-rowindex="${i + 2}" aria-selected="${marcada}"${marcada ? ' class="sel"' : ''}>` + cols.map(c => {
-                const v = f.properties[c];
-                return v === null || v === undefined ? '<td class="nulo">NULL</td>' : `<td>${escapar(v)}</td>`;
+            const clases = [marcada ? 'sel' : '', ganchos.claseFila ? ganchos.claseFila(f) : ''].filter(Boolean).join(' ');
+            html += `<tr data-fid="${f.id}" aria-rowindex="${i + 2}" aria-selected="${marcada}"${clases ? ` class="${clases}"` : ''}>` + cols.map((c, j) => {
+                const v = f.properties[c], extra = ganchos.claseCelda ? ganchos.claseCelda(f, c) : '';
+                const nulo = v === null || v === undefined;
+                const clase = [nulo ? 'nulo' : '', extra].filter(Boolean).join(' ');
+                return `<td data-c="${j}"${clase ? ` class="${clase}"` : ''}>${nulo ? (c === 'fid' && f.id < 0 ? 'nuevo' : 'NULL') : escapar(v)}</td>`;
             }).join('') + '</tr>';
         }
         html += `<tr class="v3-tb-hueco" style="height:${(total - hasta) * ALTO_FILA}px"><td colspan="${cols.length}"></td></tr>`;
@@ -432,9 +475,12 @@
         }
         pintarTabla();
     }
+    // El primer clic vuelve a pintar las filas, así que el navegador no lanza «dblclick»
+    // (los dos clics caen en elementos distintos): el doble clic se reconoce por e.detail.
     tbody.addEventListener('click', e => {
         const tr = e.target.closest('tr[data-fid]');
         if (!tr) return;
+        if (e.detail === 2) { dobleClicFila(e, tr); return; }
         const fid = Number(tr.dataset.fid);
         let s;
         if (e.shiftKey && st.ancla != null) {
@@ -451,10 +497,11 @@
         }
         ponerSeleccion(st.activa, s);
     });
-    tbody.addEventListener('dblclick', e => {
-        const tr = e.target.closest('tr[data-fid]');
-        if (tr) encuadrar(limitesDe([Number(tr.dataset.fid)]));
-    });
+    function dobleClicFila(e, tr) {
+        const td = e.target.closest('td[data-c]');
+        if (td && ganchos.dobleClicCelda && ganchos.dobleClicCelda(td, Number(tr.dataset.fid), columnas()[Number(td.dataset.c)])) return;
+        encuadrar(limitesDe([Number(tr.dataset.fid)]));
+    }
 
     function pintarCuenta() {
         const d = st.datos[st.activa];
@@ -465,6 +512,7 @@
 
     // ── Herramientas y menús ─────────────────────────────────────────────────
     function ponerHerramienta(h) {
+        if (ganchos.antesHerramienta && ganchos.antesHerramienta(h) === false) return;
         st.herr = h;
         $$('#v3-tb-herr [data-herr]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.herr === h)));
         $('#v3-tb-mapa').dataset.herr = h;
@@ -517,7 +565,7 @@
         'ver-procesos': () => mostrar('#v3-tb-procesos', '[data-accion="ver-procesos"]'),
         'compartir': abrirCompartir,
         'exportar': () => { abrirExportar(); },
-        'exportar-proyecto': () => exportar('proyecto'),
+        'exportar-proyecto': () => { abrirExportar(); $('#v3-tb-exp-archivo').focus(); $('#v3-tb-exp-archivo').select(); },
         'propiedades': propiedades,
         'ayuda-exp': () => abrirInfo('Expresiones', $('#v3-tb-ayuda-exp').innerHTML),
     };
@@ -545,16 +593,19 @@
         $(id).hidden = false;
         ($(`${id} textarea, ${id} input:not([readonly]), ${id} select, ${id} button`) || $(id)).focus();
     }
+    const DIALOGOS = '#v3-tb-dlg-sel, #v3-tb-dlg-comp, #v3-tb-dlg-info, #v3-tb-dlg-form';
     function cerrarDialogos() {
-        $$('#v3-tb-dlg-sel, #v3-tb-dlg-comp, #v3-tb-dlg-info').forEach(d => { d.hidden = true; });
+        $$(DIALOGOS).forEach(d => { d.hidden = true; });
         foco?.focus?.();
     }
-    $$('#v3-tb-dlg-sel, #v3-tb-dlg-comp, #v3-tb-dlg-info').forEach(v => {
+    $$(DIALOGOS).forEach(v => {
         v.addEventListener('click', e => { if (e.target === v || e.target.closest('[data-accion="cerrar-dlg"]')) cerrarDialogos(); });
     });
     document.addEventListener('keydown', e => {
         if (e.key !== 'Escape') return;
-        if ($$('#v3-tb-dlg-sel, #v3-tb-dlg-comp, #v3-tb-dlg-info').some(d => !d.hidden)) { cerrarDialogos(); return; }
+        if (!$('#v3-tb-dlg-conf').hidden) return;              // la confirmación se cierra sola
+        if ($$(DIALOGOS).some(d => !d.hidden)) { cerrarDialogos(); return; }
+        if (ganchos.escape && ganchos.escape()) return;
         cerrarMenus();
         cerrarExportar();
     });
@@ -570,8 +621,15 @@
             <dl class="v3-tb-props">
                 <dt>Objetos</dt><dd>${fmtNum(c.n)}</dd>
                 <dt>Geometría</dt><dd>${GEOM[c.geom] || c.geom}</dd>
-                <dt>SRC</dt><dd>${escapar(c.src)} (mapa, API y exportaciones)</dd>
+                <dt>SRC</dt><dd>${c.src === c.src_mapa || !c.src_mapa ? `${escapar(c.src)} (mapa, API y exportaciones)`
+                    : `${escapar(c.src)} (se guarda y se exporta en GPKG y Shapefile); mapa y API en ${escapar(c.src_mapa)}`}</dd>
                 <dt>Origen</dt><dd>${escapar(c.src_archivo)}</dd>
+                ${c.tipo === 'usuario' ? `<dt>Creada</dt><dd>${escapar(ORIGEN[c.origen] || 'capa de usuario')} · ${escapar(c.autor || '—')} · ${escapar(String(c.creado_en || '').slice(0, 16).replace('T', ' '))}</dd>
+                <dt>Detalle</dt><dd>${escapar(c.detalle || '—')}</dd>
+                <dt>Quién la ve</dt><dd>${c.solo_registrados ? 'Solo usuarios registrados' : 'Todos (solo lectura)'}</dd>` : ''}
+                ${c.modificado_por ? `<dt>Último cambio</dt><dd>${escapar(c.modificado_por)} · ${escapar(String(c.modificado_en || '').slice(0, 16).replace('T', ' '))}</dd>` : ''}
+                ${c.version ? `<dt>Versión</dt><dd>${c.version}${c.editable ? ` · ${c.deshacer || 0} cambio(s) para deshacer` : ''}</dd>` : ''}
+                ${c.estilo_qml ? '<dt>Estilo</dt><dd>QML importado</dd>' : ''}
                 <dt>Permiso</dt><dd>${c.editable ? 'Lectura y edición' : 'Solo lectura'}</dd>
             </dl>
             <h3>Campos</h3>
@@ -667,9 +725,32 @@
     });
 
     // ── Exportar ─────────────────────────────────────────────────────────────
+    const dos = n => String(n).padStart(2, '0');
+    function archivoPorDefecto() {
+        const d = new Date();
+        return `georuta_proyecto_${d.getFullYear()}${dos(d.getMonth() + 1)}${dos(d.getDate())}_${dos(d.getHours())}${dos(d.getMinutes())}`;
+    }
+    let archivoTocado = false;
+    $('#v3-tb-exp-archivo').addEventListener('input', () => { archivoTocado = true; $('#v3-tb-exp-archivo-error').hidden = true; });
+    $('#v3-tb-exp-archivo').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); exportar('proyecto'); } });
+    // Mismas reglas que el servidor (exportar_tabla.validar_nombre_archivo)
+    const RESERVADOS = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+    function validarArchivo(texto) {
+        let n = String(texto || '').trim();
+        if (/\.gpkg$/i.test(n)) n = n.slice(0, -5).trimEnd();
+        if (!n) return { error: 'Escribe el nombre del archivo' };
+        const malos = [...new Set([...n].filter(c => '<>:"/\\|?*'.includes(c) || c.charCodeAt(0) < 32))];
+        if (malos.length) return { error: `El nombre no puede llevar estos caracteres: ${malos.join(' ')}` };
+        if (/[. ]$/.test(n)) return { error: 'El nombre no puede terminar en punto ni en espacio' };
+        if (RESERVADOS.test(n.split('.')[0])) return { error: `«${n}» es un nombre reservado en Windows` };
+        if (n.length > 120) return { error: 'El nombre es demasiado largo (120 caracteres como máximo)' };
+        return { nombre: n + '.gpkg' };
+    }
     function abrirExportar() {
         $('#v3-tb-exp').hidden = false;
         $('#v3-tb-exp-btn').setAttribute('aria-expanded', 'true');
+        if (!archivoTocado) $('#v3-tb-exp-archivo').value = archivoPorDefecto();
+        $('#v3-tb-exp-archivo-error').hidden = true;
         pintarAlcance();
     }
     function cerrarExportar() {
@@ -704,7 +785,19 @@
             else if (f.modo === 'exp' && f.fids) cuerpo.filtro = { modo: 'exp', expresion: f.expresion };
             else cuerpo.filtro = { modo: 'todos' };
         }
-        if (formato === 'proyecto') cuerpo.otras = st.capas.map(x => x.id).filter(id => id !== c.id && st.visibles.has(id));
+        let pedido = null;
+        if (formato === 'proyecto') {
+            cuerpo.otras = st.capas.map(x => x.id).filter(id => id !== c.id && st.visibles.has(id));
+            const v = validarArchivo($('#v3-tb-exp-archivo').value);
+            if (v.error) {
+                if ($('#v3-tb-exp').hidden) abrirExportar();
+                $('#v3-tb-exp-archivo-error').textContent = v.error;
+                $('#v3-tb-exp-archivo-error').hidden = false;
+                $('#v3-tb-exp-archivo').focus();
+                return;
+            }
+            cuerpo.nombre_archivo = pedido = v.nombre;
+        }
         cerrarExportar();
         aviso('Preparando la descarga…', 'info', 1500);
         let r;
@@ -719,8 +812,9 @@
         }
         const blob = await r.blob();
         const cd = r.headers.get('Content-Disposition') || '';
-        const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
-        const nombre = m ? decodeURIComponent(m[1]) : `georuta.${formato}`;
+        const m = /filename\*=UTF-8''([^;]+)/i.exec(cd) || /filename="?([^";]+)"?/i.exec(cd);
+        const nombre = pedido || (m ? decodeURIComponent(m[1]) : `georuta.${formato}`);
+        if (pedido) archivoTocado = false;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = nombre;
@@ -818,6 +912,43 @@
         // El resto de capas visibles se cargan después (la activa primero)
         for (const c of st.capas) if (c.id !== inicial) await cargarDatos(c.id);
     }
+    // Lista de capas de nuevo (tras importar, un proceso o un cambio de otra persona)
+    async function recargarCapas() {
+        const r = await pedir('/api/tabla/capas');
+        if (!r.ok) return false;
+        const antes = new Set(st.capas.map(c => c.id));
+        const ahora = new Set((r.capas || []).map(c => c.id));
+        st.capas.forEach(c => {
+            if (!ahora.has(c.id)) {
+                if (st.datos[c.id]) map.removeLayer(st.datos[c.id].capa);
+                delete st.datos[c.id]; delete st.sel[c.id]; st.visibles.delete(c.id);
+            }
+        });
+        st.capas = (r.capas || []).map(c => Object.assign(st.capas.find(x => x.id === c.id) || {}, c));
+        st.capas.forEach(c => { if (!antes.has(c.id)) st.visibles.add(c.id); });
+        pintarPanelCapas();
+        if (st.activa && !ahora.has(st.activa)) {
+            st.activa = null;
+            if (st.capas[0]) await activar(st.capas[0].id);
+        }
+        for (const c of st.capas) if (!antes.has(c.id) && st.visibles.has(c.id)) await cargarDatos(c.id);
+        repintarCapas();
+        return true;
+    }
+    // Vuelve a pintar todo lo de la capa activa (tras cambiar datos o campos)
+    function refrescarActiva() {
+        if (!st.activa) return;
+        pintarPanelCapas();
+        pintarCabecera();
+        recalcularFilas();
+        pintarSeleccion();
+    }
+
     iniciar();
-    window.v3Tabla = { estado: st, activar, ponerSeleccion, map };
+    window.v3Tabla = {
+        estado: st, activar, ponerSeleccion, map, ganchos, pedir, aviso, escapar, fmtNum,
+        cargarDatos, construirCapa, repintarCapas, recargarCapas, refrescarActiva, pintarPanelCapas,
+        pintarTabla, recalcularFilas, pintarCabecera, capaActiva, selActiva, abrirDialogo, cerrarDialogos,
+        ponerHerramienta, acciones: ACCIONES, irAFila, encuadrar, limitesDe, lienzo, svgSel, GEOM,
+    };
 })();

@@ -223,6 +223,7 @@ georuta.db
 # Database files
 DB/usuarios/
 DB/originales/
+DB/capas/
 comparacion/
 backups/
 

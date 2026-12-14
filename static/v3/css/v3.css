@@ -1115,3 +1115,42 @@ body[data-pagina="tabla"] .v3-cabecera { height: 44px; }
 .v3-tb-props dd { margin: 0; }
 .v3-tb-props-campos { list-style: none; padding: 0; columns: 2; }
 .v3-tb-props-campos span { color: var(--v3-muted); font-size: 11px; }
+
+/* ── /tabla fase 6b: edición, importar y procesos ───────────────────────── */
+.v3-tb-t tbody td.editada { background: #fde68a; }
+.v3-tb-t tbody tr.nueva td { background: #dcfce7; }
+.v3-tb-t tbody tr.geom-editada td:first-child { box-shadow: inset 3px 0 0 #f59e0b; }
+.v3-tb.editando .v3-tb-t tbody td { cursor: cell; }
+.v3-tb-editor { position: fixed; z-index: 2000; box-sizing: border-box; border: 2px solid var(--v3-azul); border-radius: 3px; padding: 0 6px; font: inherit; font-size: 12px; background: #fff; color: var(--v3-ink); outline: none; box-shadow: 0 4px 12px rgba(0,0,0,.18); }
+.v3-tb-editor::placeholder { color: #a3a3a3; font-style: italic; }
+.v3-tb-vertice { background: #fff; border: 2px solid var(--v3-azul); border-radius: 2px; box-sizing: border-box; cursor: move; }
+.v3-tb-medio { background: rgba(37, 99, 235, .55); border: 1px solid #fff; border-radius: 50%; box-sizing: border-box; cursor: copy; }
+.v3-tb-mapa[data-herr="anadir"], .v3-tb-mapa[data-herr="anadir"] .leaflet-grab, .v3-tb-mapa[data-herr="anadir"] .leaflet-interactive { cursor: crosshair; }
+.v3-tb-mapa[data-herr="vertices"] .leaflet-interactive { cursor: pointer; }
+.v3-tb-peligro { height: 34px; padding: 0 14px; border: none; border-radius: 6px; background: var(--v3-rojo); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; }
+.v3-tb-peligro:hover { background: #991b1b; }
+.v3-tb-principal:disabled, .v3-tb-peligro:disabled { opacity: .55; cursor: default; }
+.v3-tb-conf-texto { margin: 0; font-size: 13px; line-height: 1.5; color: var(--v3-ink-2); }
+.v3-tb-form-cuerpo { display: flex; flex-direction: column; gap: 10px; }
+.v3-tb-form-cuerpo .v3-tb-nota { margin: 0; line-height: 1.45; }
+.v3-tb-form-cuerpo input[type="file"] { height: auto; padding: 6px; }
+.v3-tb-form-cuerpo [hidden] { display: none !important; }
+.v3-tb-fila2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
+.v3-tb-check.abajo { height: 30px; }
+.v3-tb-lista-capas { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow: auto; border: 1px solid #e2e1dc; border-radius: 8px; padding: 6px 8px; font-weight: 400; }
+.v3-tb-lista-capas small { color: var(--v3-muted); }
+.v3-tb-lista-campos { display: flex; flex-direction: column; gap: 6px; font-weight: 400; }
+.v3-tb-fila-campo { display: grid; grid-template-columns: 1fr 150px 30px; gap: 6px; }
+.v3-tb-fila-campo .v3-tb-btn { height: 30px; padding: 0; }
+.v3-tb-campo > .v3-tb-btn { align-self: flex-start; margin-top: 2px; font-weight: 400; }
+.v3-tb-procesos.ocupado { opacity: .6; pointer-events: none; }
+.v3-tb-exp-proyecto { display: flex; flex-direction: column; gap: 4px; padding: 6px 2px 4px; }
+.v3-tb-archivo { display: flex; align-items: center; border: 1px solid #d4d4d0; border-radius: 6px; background: #fff; overflow: hidden; }
+.v3-tb-archivo input { flex: 1; min-width: 0; height: 28px; border: none; padding: 0 8px; font-size: 12px; outline: none; }
+.v3-tb-archivo span { padding: 0 8px; font-size: 12px; color: var(--v3-muted); background: #f4f4f2; align-self: stretch; display: flex; align-items: center; }
+.v3-tb-archivo:focus-within { outline: 2px solid var(--v3-ink); outline-offset: -1px; }
+.v3-tb-exp-aviso { font-size: 11px; color: #92400e; line-height: 1.35; }
+.v3-tb-ed-estado { font-size: 12px; font-weight: 600; color: #92400e; background: #fef3c7; border-radius: 6px; padding: 2px 8px; white-space: nowrap; }
+.v3-tb-ed-estado[hidden] { display: none; }
+.v3-tb-capa-marca { font-size: 12px; color: var(--v3-azul); flex-shrink: 0; }
+.v3-tb-capa-marca.usuario { color: var(--v3-muted); }

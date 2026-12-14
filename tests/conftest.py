@@ -5,6 +5,13 @@ os.environ.setdefault('FLASK_DEBUG', 'true')
 os.environ.setdefault('FLASK_SECRET_KEY', 'clave-de-test')
 os.environ.setdefault('SQLALCHEMY_DATABASE_URI', 'sqlite:///:memory:')
 
+# Las capas editables de /tabla (DB/capas) y sus copias (backups/capas) van a
+# carpetas temporales: los tests nunca tocan las reales
+import tempfile as _tempfile
+_TMP_CAPAS = _tempfile.mkdtemp(prefix='georuta_test_capas_')
+os.environ['GEORUTA_DIR_CAPAS'] = os.path.join(_TMP_CAPAS, 'capas')
+os.environ['GEORUTA_DIR_BACKUPS_CAPAS'] = os.path.join(_TMP_CAPAS, 'backups')
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 

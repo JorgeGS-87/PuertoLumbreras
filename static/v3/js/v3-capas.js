@@ -465,5 +465,28 @@
     $$('[data-accion="cargar-vias"]').forEach(b => b.addEventListener('click', pedirArchivoVias));
     $$('[data-accion="configurar-campos"]').forEach(b => b.addEventListener('click', abrirCampos));
 
+    // ── Cambios guardados en /tabla (fase 6b): vías y POIs del servidor ───────
+    async function cambioEnTabla(d) {
+        if (!d || !['vias', 'pois'].includes(d.capa) || !['edicion', 'calculo', 'deshacer', 'original'].includes(d.accion)) return;
+        const quien = d.autor || 'El administrador';
+        try {
+            if (d.capa === 'vias') {
+                await cargarEnMapa('vias');
+                if (!$('#v3-capa-vias').checked && vias()) map.removeLayer(vias());
+                pintarTodo();
+                document.dispatchEvent(new CustomEvent('v3:vias'));
+                aviso(`${quien} ha cambiado la red de vías: las rutas ya usan los datos nuevos`, 'info');
+            } else {
+                await recargarPuntos();
+                aviso(`${quien} ha cambiado los puntos de interés`, 'info');
+            }
+        } catch (_) { /* se verá al recargar la página */ }
+    }
+    (function engancharSocket(n) {
+        const s = window.v3Socket;
+        if (s) { s.on('tabla_capa_actualizada', cambioEnTabla); return; }
+        if (n < 120) setTimeout(() => engancharSocket(n + 1), 500);
+    })(0);
+
     console.info('[v3] Capas listo');
 })();

@@ -39,6 +39,7 @@ from historial_bp import historial_bp
 from eventos_bp import eventos_bp
 from eventos_compartidos_bp import eventos_compartidos_bp
 from tabla_bp import tabla_bp
+from tabla_admin_bp import tabla_admin_bp
 from obstaculos_bp import obstaculos_bp
 from sockets import sockets_bp
 from ogc_bp import ogc_bp
@@ -90,7 +91,7 @@ socketio.init_app(app)
 
 for _bp in (paginas_bp, auth_bp, vias_bp, puntos_bp, portales_bp, rutas_bp,
             calendario_bp, historial_bp, eventos_bp, obstaculos_bp,
-            sockets_bp, ogc_bp, eventos_compartidos_bp, tabla_bp):
+            sockets_bp, ogc_bp, eventos_compartidos_bp, tabla_bp, tabla_admin_bp):
     app.register_blueprint(_bp)
 
 # Crear tablas si no existen (idempotente, no destruye datos)

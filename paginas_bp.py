@@ -189,7 +189,7 @@ def _ruta_compartida(args):
 
 
 MAX_SEL_ENLACE = 200
-_RE_CAPA = re.compile(r'^[a-z_]{1,40}$')
+_RE_CAPA = re.compile(r'^[a-z0-9_]{1,40}$')
 
 
 def _capa_y_seleccion(args):

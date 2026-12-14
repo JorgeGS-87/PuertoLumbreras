@@ -537,3 +537,23 @@ def evaluar(texto, gdf, col_id='fid'):
     except Exception:
         raise ErrorExpresion('No se pudo evaluar la expresión con estos datos')
     return r.fillna(False).astype(bool)
+
+
+def calcular(texto, gdf, col_id='fid'):
+    """Valor de la expresión para cada objeto (calculadora de campos): Series de
+    objetos Python (None para NULL; las condiciones dan True/False/None)."""
+    arbol = analizar(texto)
+    ev = _Evaluador(gdf, col_id)
+    for nombre, pos in campos_usados(arbol):
+        ev.columna(nombre, pos)
+    try:
+        r = ev.serie(ev.ev(arbol))
+    except ErrorExpresion:
+        raise
+    except Exception:
+        raise ErrorExpresion('No se pudo evaluar la expresión con estos datos')
+    if str(r.dtype) == 'boolean':
+        return pd.Series([None if v is pd.NA else bool(v) for v in r], index=r.index, dtype=object)
+    nulo = _es_nulo(r)
+    return pd.Series([None if n else (v.item() if hasattr(v, 'item') else v) for v, n in zip(r, nulo)],
+                     index=r.index, dtype=object)

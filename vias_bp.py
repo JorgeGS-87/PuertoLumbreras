@@ -43,11 +43,21 @@ def _cargar_vias_defecto():
     Puerto Lumbreras) y normaliza sus atributos.
     Devuelve (gdf, grafo) o lanza excepción si no hay fuente disponible.
     """
-    ruta, etiqueta = _resolver_ruta_vias_defecto()
-    if ruta is None:
-        raise FileNotFoundError("No se encontró ninguna capa de vías por defecto.")
-
-    gdf = EPSG4326(ruta)
+    # Fase 6b: si /tabla ya creó DB/capas/vias.gpkg (la capa que edita el admin), la
+    # red sale de ahí; si no existe o no se puede leer, del zip como siempre.
+    gdf = None
+    try:
+        import almacen_capas
+        gdf = almacen_capas.vias_para_grafo()
+        etiqueta = 'DB/capas/vias.gpkg'
+    except Exception:
+        log.exception("No se pudo leer DB/capas/vias.gpkg: se usa el zip de static/data")
+        gdf = None
+    if gdf is None:
+        ruta, etiqueta = _resolver_ruta_vias_defecto()
+        if ruta is None:
+            raise FileNotFoundError("No se encontró ninguna capa de vías por defecto.")
+        gdf = EPSG4326(ruta)
     gdf['lanes']    = gdf['lanes'].apply(normalizar_lanes)       if 'lanes'    in gdf.columns else 1
     gdf['maxspeed'] = gdf['maxspeed'].apply(normalizar_maxspeed) if 'maxspeed' in gdf.columns else 50
 

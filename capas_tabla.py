@@ -1,29 +1,31 @@
 """
 capas_tabla.py
-Capas que expone /tabla (fase 6a), todas en EPSG:4258 y con un «fid» estable:
+Capas que expone /tabla, todas servidas en EPSG:4258 y con un «fid» estable:
 
-  vias            Vías_PuertoLumbreras.zip (SRC del archivo: 4326)  → fid = fid_ del shapefile
-  pois            PuntosDinteres.zip       (SRC del archivo: 3857)  → fid = orden en el archivo (1…n)
+  vias            DB/capas/vias.gpkg (creada desde Vías_PuertoLumbreras.zip)    → fid = fid_ del zip
+  pois            DB/capas/puntos_interes.gpkg (desde PuntosDinteres.zip)       → fid = orden en el zip (1…n)
   obstaculos      tabla SQL obstaculos_compartidos (4258)           → fid = id   (solo registrados)
   mis_obstaculos  SesionObstaculos del propio usuario (4258)        → fid = 1…n  (solo registrados)
   eventos         tabla SQL eventos_compartidos (4258)              → fid = id
+  u1, u2…         DB/capas/u<n>.gpkg: capas importadas, resultados de procesos y
+                  capas nuevas (las ven todos; las que salen de una capa solo para
+                  registrados, solo los registrados)
 
-Vías y POIs se leen tal cual están en su archivo (sin normalizar maxspeed ni
-lanes: lo que se ve y se exporta son los datos, no la copia que usa el grafo),
-en 2D (los archivos traen Z = 0) y se guardan en caché mientras el archivo no cambie. El mapa y la API siempre
-trabajan en 4258; los cálculos en metros usan EPSG:25830.
+Vías, POIs y capas de usuario viven en almacen_capas.py (fase 6b; solo el admin
+las edita). Se leen tal cual (sin normalizar maxspeed ni lanes: lo que se ve y se
+exporta son los datos, no la copia que usa el grafo), en 2D. El mapa y la API
+siempre trabajan en 4258 aunque una capa se guarde en otro SRC (Reproyectar); los
+cálculos en metros usan EPSG:25830.
 """
 import json
 import os
-import threading
 from datetime import datetime
 
 import geopandas as gpd
 import pandas as pd
-import shapely
 from shapely.geometry import Point, Polygon
 
-from utils_geo import EPSG4258
+import almacen_capas
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DIR_DATOS = os.path.join(BASE_DIR, 'static', 'data')
@@ -39,14 +41,14 @@ CAPAS = {
         'titulo': 'Vías de Puerto Lumbreras',
         'resumen': 'Red viaria usada por GeoRuta para el cálculo de rutas (recorte del término municipal).',
         'licencia': 'ODbL', 'derechos': '© OpenStreetMap contributors', 'palabras': ['transportation'],
-        'archivo_src': 'EPSG:4326 (Vías_PuertoLumbreras.zip)',
+        'archivo_src': 'DB/capas/vias.gpkg (creada desde Vías_PuertoLumbreras.zip, que está en EPSG:4326)',
     },
     'pois': {
         'nombre': 'Puntos de interés', 'color': '#2563eb', 'geom': 'punto', 'roles': _ROLES_TODOS,
         'titulo': 'Puntos de interés de Puerto Lumbreras',
         'resumen': 'Centros de salud, centros escolares, farmacias, gasolineras y otros puntos de interés.',
         'licencia': 'Según el campo «fuente» de cada punto', 'derechos': '', 'palabras': ['location'],
-        'archivo_src': 'EPSG:3857 (PuntosDinteres.zip)',
+        'archivo_src': 'DB/capas/puntos_interes.gpkg (creada desde PuntosDinteres.zip, que está en EPSG:3857)',
     },
     'obstaculos': {
         'nombre': 'Obstáculos compartidos', 'color': '#ea580c', 'geom': 'punto', 'roles': _ROLES_REG,
@@ -71,6 +73,10 @@ CAPAS = {
     },
 }
 ORDEN = ['vias', 'pois', 'obstaculos', 'mis_obstaculos', 'eventos']
+EDITABLES_BASE = ('vias', 'pois')
+# Campos que usan el grafo de rutas y el mapa: se pueden editar, pero no borrar
+PROTEGIDOS = {'vias': ('highway', 'oneway', 'maxspeed', 'lanes', 'name', 'junction'),
+              'pois': ('Nombre', 'tipo')}
 NOMBRE_NIVEL = {1: 'Precaución', 2: 'Peligro', 3: 'Bloqueado'}
 
 
@@ -81,67 +87,62 @@ class CapaNoDisponible(LookupError):
         self.estado = estado
 
 
+def info(capa_id):
+    """Datos de la capa (los fijos de CAPAS o los del índice para las de usuario), o None."""
+    if capa_id in CAPAS:
+        return CAPAS[capa_id]
+    if not almacen_capas.es_usuario(capa_id):
+        return None
+    m = almacen_capas.meta(capa_id)
+    if not m or not os.path.exists(almacen_capas.ruta(capa_id)):
+        return None
+    origen = {'importada': 'importada', 'proceso': 'resultado de un proceso', 'nueva': 'capa nueva'}.get(m.get('origen'), '')
+    return {
+        'nombre': m.get('nombre') or capa_id, 'color': m.get('color') or '#7c3aed', 'geom': m.get('geom') or 'punto',
+        'roles': _ROLES_REG if m.get('roles') == 'registrados' else _ROLES_TODOS,
+        'titulo': m.get('nombre') or capa_id,
+        'resumen': (m.get('detalle') or '') + (f' Creada por {m["autor"]} el {m.get("creado_en", "")[:10]}.' if m.get('autor') else ''),
+        'licencia': m.get('licencia') or 'La de los datos de origen', 'derechos': '', 'palabras': [],
+        'archivo_src': f'{m.get("src") or SRC} ({origen or "capa de usuario"}, DB/capas)',
+    }
+
+
+def ids_capas():
+    return ORDEN + [c for c, _ in almacen_capas.capas_usuario()]
+
+
 def puede_ver(capa_id, rol):
-    info = CAPAS.get(capa_id)
-    return bool(info) and rol in info['roles']
+    datos = info(capa_id)
+    return bool(datos) and rol in datos['roles']
+
+
+def puede_editar(capa_id, rol):
+    return rol == 'admin' and (capa_id in EDITABLES_BASE or almacen_capas.es_usuario(capa_id)) and bool(info(capa_id))
 
 
 def capas_para(rol):
-    return [c for c in ORDEN if puede_ver(c, rol)]
+    return [c for c in ids_capas() if puede_ver(c, rol)]
 
 
-# ── Archivos (con caché por fecha de modificación) ──────────────────────────
+# ── Capas del almacén (DB/capas) ─────────────────────────────────────────────
 
-_cache = {}
-_cache_lock = threading.Lock()
-
-
-def _leer_cacheado(clave, ruta, lector):
-    marca = os.path.getmtime(ruta)
-    with _cache_lock:
-        if clave in _cache and _cache[clave][0] == (ruta, marca):
-            return _cache[clave][1]
-    gdf = lector(ruta)
-    with _cache_lock:
-        _cache[clave] = ((ruta, marca), gdf)
+def _del_almacen(capa_id):
+    """Copia en EPSG:4258 (con los tipos de campo en attrs['tipos'])."""
+    gdf = almacen_capas.leer(capa_id)
+    tipos = dict(gdf.attrs.get('tipos') or {})
+    gdf = gdf.copy()
+    if gdf.crs is not None and gdf.crs.to_epsg() != 4258:
+        gdf = gdf.to_crs(SRC)
+    gdf.attrs['tipos'] = tipos
     return gdf
 
 
-def _ordenar(gdf):
-    # Los archivos traen Z = 0 en todos los vértices: se trabaja en 2D (mapa, cálculos y exportación)
-    gdf = gdf.set_geometry(shapely.force_2d(gdf.geometry.to_numpy()), crs=gdf.crs)
-    cols = ['fid'] + [c for c in gdf.columns if c not in ('fid', 'geometry')] + ['geometry']
-    return gdf[cols]
-
-
-def _leer_vias(ruta):
-    gdf = EPSG4258('zip://' + ruta)
-    gdf = gdf.rename(columns={'fid_': 'fid'}).reset_index(drop=True)
-    # Alguna vía añadida a mano no trae fid_: se le da el siguiente libre (determinista
-    # mientras el archivo no cambie)
-    faltan = gdf['fid'].isna()
-    if faltan.any():
-        siguiente = int(gdf['fid'].max()) + 1 if (~faltan).any() else 1
-        gdf.loc[faltan, 'fid'] = range(siguiente, siguiente + int(faltan.sum()))
-    gdf['fid'] = gdf['fid'].astype('int64')
-    if not gdf['fid'].is_unique:
-        raise ValueError('fid_ repetido en la capa de vías')
-    return _ordenar(gdf.reset_index(drop=True))
-
-
-def _leer_pois(ruta):
-    gdf = EPSG4258('zip://' + ruta).reset_index(drop=True)
-    gdf.insert(0, 'fid', range(1, len(gdf) + 1))
-    gdf['fid'] = gdf['fid'].astype('int64')
-    return _ordenar(gdf)
-
-
 def _vias():
-    return _leer_cacheado('vias', os.path.join(DIR_DATOS, 'Vías_PuertoLumbreras.zip'), _leer_vias)
+    return _del_almacen('vias')
 
 
 def _pois():
-    return _leer_cacheado('pois', os.path.join(DIR_DATOS, 'PuntosDinteres.zip'), _leer_pois)
+    return _del_almacen('pois')
 
 
 # ── Base de datos ────────────────────────────────────────────────────────────
@@ -227,14 +228,12 @@ def _fecha(valor):
 
 def cargar(capa_id, rol, usuario=None):
     """GeoDataFrame (EPSG:4258, columna fid) de la capa, comprobando el rol."""
-    if capa_id not in CAPAS:
+    if not info(capa_id):
         raise CapaNoDisponible('La capa no existe', 404)
     if not puede_ver(capa_id, rol):
         raise CapaNoDisponible('Esta capa solo la ven los usuarios registrados', 403)
-    if capa_id == 'vias':
-        return _vias().copy()
-    if capa_id == 'pois':
-        return _pois().copy()
+    if capa_id in EDITABLES_BASE or almacen_capas.es_usuario(capa_id):
+        return _del_almacen(capa_id)
     if capa_id == 'obstaculos':
         return _obstaculos()
     if capa_id == 'mis_obstaculos':
@@ -242,7 +241,9 @@ def cargar(capa_id, rol, usuario=None):
     return _eventos()
 
 
-def tipo_campo(serie):
+def tipo_campo(serie, tipos=None):
+    if tipos and serie.name in tipos:
+        return tipos[serie.name]
     if pd.api.types.is_bool_dtype(serie.dtype):
         return 'logico'
     if pd.api.types.is_integer_dtype(serie.dtype):
@@ -255,18 +256,40 @@ def tipo_campo(serie):
     return 'texto'
 
 
-def describir(capa_id, gdf):
-    info = CAPAS[capa_id]
-    campos = [{'nombre': c, 'tipo': tipo_campo(gdf[c])} for c in gdf.columns if c != 'geometry']
-    return {'id': capa_id, 'nombre': info['nombre'], 'color': info['color'], 'geom': info['geom'],
-            'n': int(len(gdf)), 'campos': campos, 'src': SRC, 'src_archivo': info['archivo_src'],
-            'editable': False}
+def src_almacen(capa_id):
+    """SRC en que se guarda la capa (y en que se exportan GPKG y Shapefile)."""
+    if capa_id in EDITABLES_BASE or almacen_capas.es_usuario(capa_id):
+        return almacen_capas.src_de(capa_id)
+    return SRC
+
+
+def describir(capa_id, gdf, rol=None):
+    datos = info(capa_id)
+    tipos = gdf.attrs.get('tipos') or {}
+    campos = [{'nombre': c, 'tipo': tipo_campo(gdf[c], tipos)} for c in gdf.columns if c != 'geometry']
+    salida = {'id': capa_id, 'nombre': datos['nombre'], 'color': datos['color'], 'geom': datos['geom'],
+              'n': int(len(gdf)), 'campos': campos, 'src': src_almacen(capa_id), 'src_mapa': SRC,
+              'src_archivo': datos['archivo_src'], 'editable': puede_editar(capa_id, rol),
+              'tipo': 'usuario' if almacen_capas.es_usuario(capa_id) else ('base' if capa_id in EDITABLES_BASE else 'servidor'),
+              'protegidos': list(PROTEGIDOS.get(capa_id, ()))}
+    if capa_id in EDITABLES_BASE or almacen_capas.es_usuario(capa_id):
+        m = almacen_capas.meta(capa_id)
+        salida.update({'version': int(m.get('version') or 1), 'modificado_por': m.get('modificado_por'),
+                       'modificado_en': m.get('modificado_en'), 'estilo_web': m.get('estilo_web'),
+                       'estilo_qml': bool(m.get('qml'))})
+        if almacen_capas.es_usuario(capa_id):
+            salida.update({'origen': m.get('origen'), 'detalle': m.get('detalle'), 'autor': m.get('autor'),
+                           'creado_en': m.get('creado_en'), 'solo_registrados': m.get('roles') == 'registrados'})
+        if salida['editable']:
+            salida['deshacer'] = almacen_capas.n_deshacer(capa_id)
+    return salida
 
 
 def metadatos(capa_id, extra=''):
-    info = CAPAS[capa_id]
-    resumen = info['resumen'] + (f' {extra}' if extra else '') + \
-        f' Sistema de referencia: {SRC}. Origen de los datos: {info["archivo_src"]}.'
-    return {'id': f'georuta:{capa_id}', 'titulo': info['titulo'], 'resumen': resumen,
-            'licencia': info['licencia'], 'derechos': info['derechos'], 'palabras': info['palabras'],
-            'fecha': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), 'src': SRC}
+    datos = info(capa_id)
+    src = src_almacen(capa_id)
+    resumen = datos['resumen'] + (f' {extra}' if extra else '') + \
+        f' Sistema de referencia: {src}. Origen de los datos: {datos["archivo_src"]}.'
+    return {'id': f'georuta:{capa_id}', 'titulo': datos['titulo'], 'resumen': resumen.strip(),
+            'licencia': datos['licencia'], 'derechos': datos['derechos'], 'palabras': datos['palabras'],
+            'fecha': datetime.now().strftime('%Y-%m-%dT%H:%M:%S'), 'src': src}

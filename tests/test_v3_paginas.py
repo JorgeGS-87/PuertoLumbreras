@@ -135,10 +135,18 @@ def test_tabla_registrado_solo_lectura(client):
     assert 'Solo lectura' in client.get('/tabla').get_data(as_text=True)
 
 
-def test_tabla_admin_ve_aviso_de_edicion_en_6b(client):
+def test_tabla_admin_puede_editar(client):
     _con_rol(client, 'admin')
     html = client.get('/tabla').get_data(as_text=True)
-    assert 'Administrador · lectura (edición en la fase 6b)' in html and 'Solo lectura</span>' not in html
+    assert 'Administrador · edición' in html and 'Solo lectura</span>' not in html
+    assert 'title="Solo el administrador"' not in html
+    assert 'v3/js/v3-tabla-edicion.js' in html
+
+
+def test_tabla_no_admin_ve_edicion_desactivada(client):
+    _con_rol(client, 'registrado')
+    html = client.get('/tabla').get_data(as_text=True)
+    assert 'disabled title="Solo el administrador"' in html
 
 
 # ── /usuarios ────────────────────────────────────────────────────────────────

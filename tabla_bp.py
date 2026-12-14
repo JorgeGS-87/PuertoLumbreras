@@ -1,8 +1,8 @@
 """
 tabla_bp.py
-API de /tabla (fase 6a: consulta y exportar). Lectura para todos los roles,
-cada uno con las capas que puede ver (capas_tabla.CAPAS); la edición, la
-importación y los procesos llegan en la fase 6b (solo admin).
+API de /tabla: consulta y exportar (fase 6a). Lectura para todos los roles,
+cada uno con las capas que puede ver (capas_tabla.capas_para); la edición, la
+importación y los procesos (fase 6b, solo admin) están en tabla_admin_bp.py.
 
   GET  /api/tabla/capas               capas visibles para el rol (nombre, nº, campos, SRC)
   GET  /api/tabla/capas/<id>          GeoJSON en EPSG:4258 (id de cada objeto = fid)
@@ -24,6 +24,7 @@ import shapely
 from shapely.geometry import mapping
 from flask import Blueprint, Response, after_this_request, jsonify, request, send_file, session
 
+import almacen_capas
 import capas_tabla
 import exportar_tabla
 from expresiones import ErrorExpresion, evaluar
@@ -39,7 +40,7 @@ MAX_FIDS = 100000
 MODOS = ('nueva', 'anadir', 'quitar', 'dentro')
 RELACIONES = {'distancia': None, 'intersecan': 'intersects', 'dentro': 'within',
               'contienen': 'contains', 'tocan': 'touches'}
-_RE_CAPA = re.compile(r'^[a-z_]{1,40}$')
+_RE_CAPA = re.compile(r'^[a-z0-9_]{1,40}$')
 # Nombre de la tabla en el GeoPackage (ASCII, como espera QGIS)
 TABLAS_GPKG = {'vias': 'vias', 'pois': 'puntos_interes', 'obstaculos': 'obstaculos_compartidos',
                'mis_obstaculos': 'mis_obstaculos', 'eventos': 'eventos'}
@@ -101,8 +102,8 @@ def listar_capas():
         except Exception:
             log.exception('cargar capa %s', capa_id)
             continue
-        salida.append(capas_tabla.describir(capa_id, gdf))
-    return jsonify({'capas': salida, 'rol': rol or 'invitado', 'editable': False, 'src': capas_tabla.SRC})
+        salida.append(capas_tabla.describir(capa_id, gdf, rol))
+    return jsonify({'capas': salida, 'rol': rol or 'invitado', 'editable': rol == 'admin', 'src': capas_tabla.SRC})
 
 
 @tabla_bp.route('/api/tabla/capas/<capa_id>')
@@ -119,7 +120,7 @@ def datos_capa(capa_id):
         features.append({'type': 'Feature', 'id': props['fid'], 'properties': props,
                          'geometry': mapping(geom) if geom is not None else None})
     cuerpo = {'type': 'FeatureCollection', 'features': features,
-              'capa': capas_tabla.describir(capa_id, gdf)}
+              'capa': capas_tabla.describir(capa_id, gdf, _rol())}
     return Response(json.dumps(cuerpo, ensure_ascii=False, separators=(',', ':')),
                     mimetype='application/json; charset=utf-8')
 
@@ -222,17 +223,28 @@ def _filtrar(gdf, filtro):
     raise ValueError('Filtro no válido')
 
 
+def tabla_gpkg(capa_id):
+    """Nombre de la tabla en el GeoPackage: fijo para las capas del sistema y, para
+    las de usuario, su nombre en ASCII con el id (único en cada exportación)."""
+    if capa_id in TABLAS_GPKG:
+        return TABLAS_GPKG[capa_id]
+    return f'{exportar_tabla.nombre_ascii(capas_tabla.info(capa_id)["nombre"])}_{capa_id}'
+
+
 def _capa_export(capa_id, gdf, nota, visible=True):
-    info = capas_tabla.CAPAS[capa_id]
-    return {'tabla': TABLAS_GPKG[capa_id], 'nombre': info['nombre'], 'gdf': gdf, 'geom': info['geom'],
-            'tipo_estilo': capa_id, 'visible': visible,
+    info = capas_tabla.info(capa_id)
+    meta = almacen_capas.meta(capa_id) if (capa_id in capas_tabla.EDITABLES_BASE or almacen_capas.es_usuario(capa_id)) else {}
+    return {'tabla': tabla_gpkg(capa_id), 'nombre': info['nombre'], 'gdf': gdf, 'geom': info['geom'],
+            'tipo_estilo': capa_id, 'visible': visible, 'src': capas_tabla.src_almacen(capa_id),
+            'qml': meta.get('qml'), 'color': info['color'] if almacen_capas.es_usuario(capa_id) else None,
             'metadatos': capas_tabla.metadatos(capa_id, f'Exportado desde GeoRuta ({nota}).')}
 
 
 @tabla_bp.route('/api/tabla/exportar', methods=['POST'])
 def exportar():
     """{capa, formato, alcance: todo|filtrado|seleccion, filtro (para filtrado),
-    fids (para seleccion), otras: [ids] (solo formato proyecto: capas a añadir completas)}"""
+    fids (para seleccion), otras: [ids] (solo formato proyecto: capas a añadir completas),
+    nombre_archivo (solo proyecto: el proyecto incrustado apunta a ese nombre)}"""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({'error': 'Datos no válidos'}), 400
@@ -255,9 +267,12 @@ def exportar():
         else:
             return jsonify({'error': 'Alcance no válido'}), 400
         otras = []
+        archivo_proyecto = None
         if formato == 'proyecto':
+            if data.get('nombre_archivo') not in (None, ''):
+                archivo_proyecto = exportar_tabla.validar_nombre_archivo(data.get('nombre_archivo'))
             ids = data.get('otras') or []
-            if not isinstance(ids, list) or len(ids) > len(capas_tabla.CAPAS):
+            if not isinstance(ids, list) or len(ids) > len(capas_tabla.ids_capas()):
                 return jsonify({'error': 'Lista de capas no válida'}), 400
             for otra in ids:
                 if otra == capa_id:
@@ -273,9 +288,10 @@ def exportar():
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
 
-    info = capas_tabla.CAPAS[capa_id]
+    info = capas_tabla.info(capa_id)
+    src = capas_tabla.src_almacen(capa_id)
     sello = datetime.now().strftime('%Y%m%d_%H%M')
-    base = exportar_tabla.nombre_seguro(f'georuta_{TABLAS_GPKG[capa_id]}_{sello}')
+    base = exportar_tabla.nombre_seguro(f'georuta_{tabla_gpkg(capa_id)}_{sello}')
     mimetype, ext = exportar_tabla.FORMATOS[formato]
     carpeta = tempfile.mkdtemp(prefix='tabla_exp_')
 
@@ -287,12 +303,15 @@ def exportar():
     avisos = []
     try:
         if formato == 'proyecto':
-            base = f'georuta_proyecto_{sello}'
-            ruta = os.path.join(carpeta, base + ext)
+            # El nombre elegido (o el de siempre) es el que lleva el proyecto incrustado:
+            # se escribe con un nombre interno y se descarga con ese
+            archivo = archivo_proyecto or f'georuta_proyecto_{sello}{ext}'
+            base = archivo[:-len(ext)]
+            ruta = os.path.join(carpeta, 'proyecto' + ext)
             capas = [_capa_export(capa_id, gdf, nota)]
             capas += [_capa_export(o, g, 'todos los objetos') for o, g in otras]
             exportar_tabla.escribir_gpkg(ruta, capas, proyecto={
-                'nombre': 'GeoRuta', 'titulo': 'GeoRuta · Puerto Lumbreras', 'archivo': base + ext})
+                'nombre': 'GeoRuta', 'titulo': 'GeoRuta · Puerto Lumbreras', 'archivo': archivo})
         elif formato == 'gpkg':
             ruta = os.path.join(carpeta, base + ext)
             exportar_tabla.escribir_gpkg(ruta, [_capa_export(capa_id, gdf, nota)])
@@ -303,7 +322,7 @@ def exportar():
             ruta = os.path.join(carpeta, base + ext)
             sub = os.path.join(carpeta, 'shp')
             os.makedirs(sub)
-            renombrados = exportar_tabla.escribir_shp_zip(ruta, gdf, TABLAS_GPKG[capa_id], sub)
+            renombrados = exportar_tabla.escribir_shp_zip(ruta, gdf, tabla_gpkg(capa_id), sub, src)
             if renombrados:
                 avisos.append('Campos recortados a 10 caracteres: ' + ', '.join(renombrados))
         elif formato == 'kml':

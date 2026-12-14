@@ -1,10 +1,13 @@
 {% extends 'v3/base.html' %}
-{# /tabla — fase 6a (docs/v3/maqueta/Tablas.dc.html): un QGIS reducido de solo lectura.
+{# /tabla — fases 6a y 6b (docs/v3/maqueta/Tablas.dc.html): un QGIS reducido.
    Panel de capas, mapa enlazado con la tabla (selección en amarillo), tabla de atributos
    acoplada, un único flujo de selección (clic en mapa o tabla, expresión, localización),
    filtro inferior, Llevar al mapa, Compartir y Exportar (Todo / Filtrado / Selección).
-   La edición, la importación y los procesos llegan en la fase 6b (solo admin).
-   Permisos en servidor: tabla_bp.py / capas_tabla.py. Lógica: v3-tabla.js. #}
+   Solo el admin: edición (atributos, geometrías, campos, calculadora), deshacer y volver al
+   original, importar y procesos. Los controles [data-solo-admin] están deshabilitados para
+   los demás; los .v3-tb-ed solo se habilitan en modo edición.
+   Permisos en servidor: tabla_bp.py, tabla_admin_bp.py, capas_tabla.py.
+   Lógica: v3-tabla.js (consulta) y v3-tabla-edicion.js (edición, importar, procesos). #}
 {% macro icono(d, tam=18) %}<svg width="{{ tam }}" height="{{ tam }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ d }}"/></svg>{% endmacro %}
 {% set I = {
     'mover': 'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
@@ -26,10 +29,13 @@
     'borrar': 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
     'campoNuevo': 'M4 5h10v14H4zM18 9v6M15 12h6',
     'campoBorrar': 'M4 5h10v14H4zM15 12h6',
-    'calculadora': 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01'
+    'calculadora': 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01',
+    'deshacer': 'M9 14L4 9l5-5M4 9h11a5 5 0 0 1 0 10h-4',
+    'vertices': 'M5 19L12 5l7 14zM5 19h.01M12 5h.01M19 19h.01',
+    'importar': 'M12 3v12M7 10l5 5 5-5M4 17v3h16v-3'
 } %}
 {% set admin = v3_sesion.rol == 'admin' %}
-{% set motivo_edicion = 'Edición: llega en la fase 6b' if admin else 'Solo lectura' %}
+{% set solo_admin = '' if admin else 'disabled title="Solo el administrador"' %}
 {% block titulo %}Datos{% endblock %}
 {% block pagina %}tabla{% endblock %}
 {% block subtitulo %}Datos{% endblock %}
@@ -37,7 +43,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/leaflet.css') }}">
 {% endblock %}
 {% block cabecera_acciones %}
-    <span class="v3-tb-rol" id="v3-tb-rol">{{ 'Administrador · lectura (edición en la fase 6b)' if admin else 'Solo lectura' }}</span>
+    <span class="v3-tb-rol" id="v3-tb-rol">{{ 'Administrador · edición' if admin else 'Solo lectura' }}</span>
     <a class="v3-pildora-osc" href="{{ url_for('paginas_bp.escritorio_v3') }}">Volver al mapa</a>
 {% endblock %}
 {% block cuerpo %}
@@ -61,7 +67,20 @@
                 <button type="button" role="menuitem" data-accion="invertir">Invertir selección</button>
                 <button type="button" role="menuitem" data-accion="deseleccionar">Deseleccionar todo</button>
                 <hr>
-                <button type="button" role="menuitem" disabled title="{{ motivo_edicion }}">Conmutar edición</button>
+                <button type="button" role="menuitem" data-accion="editar" data-solo-admin aria-checked="false" {{ solo_admin|safe }}>Conmutar edición</button>
+                <button type="button" role="menuitem" data-accion="guardar" class="v3-tb-ed" data-solo-admin disabled>Guardar cambios</button>
+                <button type="button" role="menuitem" data-accion="descartar" class="v3-tb-ed" data-solo-admin disabled>Descartar cambios sin guardar</button>
+                <hr>
+                <button type="button" role="menuitem" data-accion="herr-anadir" class="v3-tb-ed" data-solo-admin disabled>Añadir objeto</button>
+                <button type="button" role="menuitem" data-accion="herr-vertices" class="v3-tb-ed" data-solo-admin disabled>Mover y editar vértices</button>
+                <button type="button" role="menuitem" data-accion="borrar-sel" class="v3-tb-ed" data-solo-admin disabled>Borrar objetos seleccionados</button>
+                <hr>
+                <button type="button" role="menuitem" data-accion="campo-nuevo" class="v3-tb-ed" data-solo-admin disabled>Nuevo campo…</button>
+                <button type="button" role="menuitem" data-accion="campo-borrar" class="v3-tb-ed" data-solo-admin disabled>Borrar campo…</button>
+                <button type="button" role="menuitem" data-accion="calculadora" data-solo-admin {{ solo_admin|safe }}>Calculadora de campos…</button>
+                <hr>
+                <button type="button" role="menuitem" data-accion="deshacer" data-solo-admin {{ solo_admin|safe }}>Deshacer el último cambio guardado</button>
+                <button type="button" role="menuitem" data-accion="original" data-solo-admin {{ solo_admin|safe }}>Volver al original…</button>
             </div>
         </div>
         <div class="v3-tb-menu">
@@ -86,7 +105,10 @@
                 <button type="button" role="menuitem" data-accion="exportar">Exportar…</button>
                 <button type="button" role="menuitem" data-accion="propiedades">Propiedades de la capa</button>
                 <hr>
-                <button type="button" role="menuitem" disabled title="{{ 'Importar: llega en la fase 6b' if admin else 'Solo el administrador' }}">Añadir capa…</button>
+                <button type="button" role="menuitem" data-accion="importar" data-solo-admin {{ solo_admin|safe }}>Añadir capa o estilo (importar)…</button>
+                <button type="button" role="menuitem" data-accion="quitar-estilo" data-solo-admin {{ solo_admin|safe }}>Quitar el estilo QML importado</button>
+                <button type="button" role="menuitem" data-accion="renombrar" data-solo-admin {{ solo_admin|safe }}>Renombrar capa…</button>
+                <button type="button" role="menuitem" data-accion="eliminar-capa" data-solo-admin {{ solo_admin|safe }}>Eliminar capa…</button>
             </div>
         </div>
         <div class="v3-tb-menu">
@@ -94,12 +116,14 @@
             <div class="v3-tb-desp" role="menu" hidden>
                 <button type="button" role="menuitem" data-accion="sel-loc">Seleccionar por localización…</button>
                 <hr>
-                <span class="v3-tb-desp-tit">Geoprocesos ({{ 'fase 6b' if admin else 'solo administrador' }})</span>
-                <button type="button" role="menuitem" disabled>Buffer</button>
-                <button type="button" role="menuitem" disabled>Recortar</button>
-                <button type="button" role="menuitem" disabled>Intersección</button>
-                <button type="button" role="menuitem" disabled>Diferencia</button>
-                <button type="button" role="menuitem" disabled>Disolver</button>
+                <span class="v3-tb-desp-tit">Geoprocesos{{ '' if admin else ' (solo administrador)' }}</span>
+                {% for id, nombre in [('buffer', 'Buffer'), ('recortar', 'Recortar'), ('interseccion', 'Intersección'), ('diferencia', 'Diferencia'), ('disolver', 'Disolver')] %}
+                <button type="button" role="menuitem" data-proceso="{{ id }}" data-solo-admin {{ solo_admin|safe }}>{{ nombre }}…</button>
+                {% endfor %}
+                <hr>
+                {% for id, nombre in [('combinar', 'Combinar capas (merge)'), ('nueva', 'Nueva capa vacía'), ('reproyectar', 'Reproyectar capa')] %}
+                <button type="button" role="menuitem" data-proceso="{{ id }}" data-solo-admin {{ solo_admin|safe }}>{{ nombre }}…</button>
+                {% endfor %}
             </div>
         </div>
         <div class="v3-tb-menu">
@@ -124,8 +148,13 @@
         <button type="button" class="v3-tb-ico" data-accion="sel-loc" aria-label="Seleccionar por localización" title="Seleccionar por localización">{{ icono(I.selLoc) }}</button>
         <button type="button" class="v3-tb-ico" data-accion="deseleccionar" aria-label="Deseleccionar todo" title="Deseleccionar todo">{{ icono(I.deselec) }}</button>
         <span class="v3-tb-sep"></span>
-        <button type="button" class="v3-tb-ico" disabled aria-label="Conmutar edición" title="{{ motivo_edicion }}">{{ icono(I.editar) }}</button>
-        <button type="button" class="v3-tb-ico" disabled aria-label="Guardar cambios" title="{{ motivo_edicion }}">{{ icono(I.guardar) }}</button>
+        <button type="button" class="v3-tb-ico" data-accion="editar" data-solo-admin aria-pressed="false" aria-label="Conmutar edición" title="{{ 'Conmutar edición' if admin else 'Solo el administrador' }}" {{ '' if admin else 'disabled' }}>{{ icono(I.editar) }}</button>
+        <button type="button" class="v3-tb-ico v3-tb-ed" data-accion="guardar" data-solo-admin disabled aria-label="Guardar cambios" title="Guardar cambios">{{ icono(I.guardar) }}</button>
+        <button type="button" class="v3-tb-ico" data-accion="deshacer" data-solo-admin aria-label="Deshacer el último cambio guardado" title="{{ 'Deshacer el último cambio guardado' if admin else 'Solo el administrador' }}" {{ '' if admin else 'disabled' }}>{{ icono(I.deshacer) }}</button>
+        <button type="button" class="v3-tb-ico v3-tb-ed" data-herr="anadir" data-solo-admin disabled aria-pressed="false" aria-label="Añadir objeto" title="Añadir objeto (clic en el mapa; líneas y polígonos: doble clic o Intro para terminar)">{{ icono(I.anadir) }}</button>
+        <button type="button" class="v3-tb-ico v3-tb-ed" data-herr="vertices" data-solo-admin disabled aria-pressed="false" aria-label="Mover y editar vértices" title="Mover y editar vértices (clic derecho en un vértice: borrarlo)">{{ icono(I.vertices) }}</button>
+        <span class="v3-tb-sep"></span>
+        <button type="button" class="v3-tb-ico" data-accion="importar" data-solo-admin aria-label="Añadir capa o estilo (importar)" title="{{ 'Añadir capa o estilo (importar)' if admin else 'Solo el administrador' }}" {{ '' if admin else 'disabled' }}>{{ icono(I.importar) }}</button>
         <span class="v3-tb-sep"></span>
         <button type="button" class="v3-tb-ico" data-accion="ver-tabla" aria-pressed="true" aria-label="Abrir tabla de atributos" title="Abrir tabla de atributos">{{ icono(I.tabla) }}</button>
     </div>
@@ -134,7 +163,7 @@
         <!-- Panel de capas -->
         <aside class="v3-tb-capas" aria-label="Capas">
             <div class="v3-tb-tit"><span>Capas</span>
-                {% if admin %}<button type="button" class="v3-tb-mas" disabled aria-label="Añadir capa" title="Importar: llega en la fase 6b">+</button>{% endif %}
+                {% if admin %}<button type="button" class="v3-tb-mas" data-accion="importar" aria-label="Añadir capa (importar)" title="Añadir capa o estilo (importar)">+</button>{% endif %}
             </div>
             <div class="v3-tb-capas-lista" id="v3-tb-capas"><div class="v3-tb-cargando">Cargando capas…</div></div>
             <div class="v3-tb-capa-activa">Capa activa: <strong id="v3-tb-capa-activa">—</strong><small id="v3-tb-capa-src"></small></div>
@@ -149,10 +178,10 @@
                     <span class="v3-tb-cuenta" id="v3-tb-cuenta" aria-live="polite"></span>
                 </div>
                 <div class="v3-tb-tabla-herr" role="toolbar" aria-label="Herramientas de la tabla">
-                    <button type="button" class="v3-tb-ico p" disabled aria-label="Conmutar edición" title="{{ motivo_edicion }}">{{ icono(I.editar, 17) }}</button>
-                    <button type="button" class="v3-tb-ico p" disabled aria-label="Guardar cambios" title="{{ motivo_edicion }}">{{ icono(I.guardar, 17) }}</button>
-                    <button type="button" class="v3-tb-ico p" disabled aria-label="Añadir objeto" title="{{ motivo_edicion }}">{{ icono(I.anadir, 17) }}</button>
-                    <button type="button" class="v3-tb-ico p" disabled aria-label="Borrar objetos seleccionados" title="{{ motivo_edicion }}">{{ icono(I.borrar, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" data-accion="editar" data-solo-admin aria-pressed="false" aria-label="Conmutar edición" title="{{ 'Conmutar edición' if admin else 'Solo el administrador' }}" {{ '' if admin else 'disabled' }}>{{ icono(I.editar, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p v3-tb-ed" data-accion="guardar" data-solo-admin disabled aria-label="Guardar cambios" title="Guardar cambios">{{ icono(I.guardar, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p v3-tb-ed" data-accion="herr-anadir" data-solo-admin disabled aria-label="Añadir objeto" title="Añadir objeto (en el mapa)">{{ icono(I.anadir, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p v3-tb-ed" data-accion="borrar-sel" data-solo-admin disabled aria-label="Borrar objetos seleccionados" title="Borrar objetos seleccionados">{{ icono(I.borrar, 17) }}</button>
                     <span class="v3-tb-sep"></span>
                     <button type="button" class="v3-tb-ico p" data-accion="sel-exp" aria-label="Seleccionar por expresión" title="Seleccionar por expresión">{{ icono(I.selExp, 17) }}</button>
                     <button type="button" class="v3-tb-ico p" data-accion="invertir" aria-label="Invertir selección" title="Invertir selección">{{ icono(I.invertir, 17) }}</button>
@@ -160,9 +189,9 @@
                     <button type="button" class="v3-tb-ico p" data-accion="arriba" aria-pressed="false" aria-label="Mover selección arriba" title="Mover selección arriba">{{ icono(I.arriba, 17) }}</button>
                     <button type="button" class="v3-tb-ico p" data-accion="zoom-sel" aria-label="Zoom a la selección" title="Zoom a la selección">{{ icono(I.zoomSel, 17) }}</button>
                     <span class="v3-tb-sep"></span>
-                    <button type="button" class="v3-tb-ico p" disabled aria-label="Nuevo campo" title="{{ motivo_edicion }}">{{ icono(I.campoNuevo, 17) }}</button>
-                    <button type="button" class="v3-tb-ico p" disabled aria-label="Borrar campo" title="{{ motivo_edicion }}">{{ icono(I.campoBorrar, 17) }}</button>
-                    <button type="button" class="v3-tb-ico p" disabled aria-label="Calculadora de campos" title="{{ motivo_edicion }}">{{ icono(I.calculadora, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p v3-tb-ed" data-accion="campo-nuevo" data-solo-admin disabled aria-label="Nuevo campo" title="Nuevo campo">{{ icono(I.campoNuevo, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p v3-tb-ed" data-accion="campo-borrar" data-solo-admin disabled aria-label="Borrar campo" title="Borrar campo">{{ icono(I.campoBorrar, 17) }}</button>
+                    <button type="button" class="v3-tb-ico p" data-accion="calculadora" data-solo-admin aria-label="Calculadora de campos" title="{{ 'Calculadora de campos' if admin else 'Solo el administrador' }}" {{ '' if admin else 'disabled' }}>{{ icono(I.calculadora, 17) }}</button>
                     <span class="v3-espacio"></span>
                     <a class="v3-tb-llevar" id="v3-tb-llevar" href="{{ url_for('paginas_bp.escritorio_v3') }}">Llevar al mapa</a>
                     <div class="v3-tb-exp-zona">
@@ -174,6 +203,12 @@
                                 <button type="button" role="radio" data-alcance="seleccion" aria-checked="false">Selección</button>
                             </div>
                             <button type="button" class="v3-tb-formato" data-formato="proyecto"><span>Proyecto para QGIS (capas, estilos y metadatos)</span><small>.gpkg</small></button>
+                            <div class="v3-tb-exp-proyecto">
+                                <label class="v3-tb-campo" for="v3-tb-exp-archivo">Nombre del archivo</label>
+                                <div class="v3-tb-archivo"><input type="text" id="v3-tb-exp-archivo" maxlength="120" spellcheck="false" autocomplete="off" aria-describedby="v3-tb-exp-archivo-nota"><span>.gpkg</span></div>
+                                <small class="v3-tb-exp-aviso" id="v3-tb-exp-archivo-nota">No cambies el nombre después: el proyecto de QGIS dejaría de encontrar las capas</small>
+                                <span class="v3-tb-error" id="v3-tb-exp-archivo-error" role="alert" hidden></span>
+                            </div>
                             <button type="button" class="v3-tb-formato" data-formato="geojson"><span>GeoJSON</span><small>.geojson</small></button>
                             <button type="button" class="v3-tb-formato" data-formato="shp"><span>Shapefile</span><small>.zip</small></button>
                             <button type="button" class="v3-tb-formato" data-formato="gpkg"><span>GeoPackage</span><small>.gpkg</small></button>
@@ -215,14 +250,14 @@
                 <button type="button" class="v3-tb-proceso" data-accion="sel-exp">Seleccionar por expresión</button>
                 <button type="button" class="v3-tb-proceso" data-accion="sel-loc">Seleccionar por localización</button>
                 <div class="v3-tb-grupo">Geoprocesos</div>
-                {% for p in ['Buffer', 'Recortar', 'Intersección', 'Diferencia', 'Disolver'] %}
-                <button type="button" class="v3-tb-proceso" disabled>{{ p }}</button>
+                {% for id, nombre in [('buffer', 'Buffer'), ('recortar', 'Recortar'), ('interseccion', 'Intersección'), ('diferencia', 'Diferencia'), ('disolver', 'Disolver')] %}
+                <button type="button" class="v3-tb-proceso" data-proceso="{{ id }}" data-solo-admin {{ solo_admin|safe }}>{{ nombre }}</button>
                 {% endfor %}
                 <div class="v3-tb-grupo">Gestión de capas</div>
-                {% for p in ['Combinar capas (merge)', 'Nueva capa vacía', 'Reproyectar capa'] %}
-                <button type="button" class="v3-tb-proceso" disabled>{{ p }}</button>
+                {% for id, nombre in [('combinar', 'Combinar capas (merge)'), ('nueva', 'Nueva capa vacía'), ('reproyectar', 'Reproyectar capa')] %}
+                <button type="button" class="v3-tb-proceso" data-proceso="{{ id }}" data-solo-admin {{ solo_admin|safe }}>{{ nombre }}</button>
                 {% endfor %}
-                <p class="v3-tb-procesos-nota">{{ 'Los geoprocesos crean capas nuevas y llegan en la fase 6b.' if admin else 'Los geoprocesos y la edición son solo para el administrador.' }}</p>
+                <p class="v3-tb-procesos-nota" id="v3-tb-procesos-nota">{{ 'Cada proceso crea una capa nueva (la ven todos en solo lectura). Uno a la vez.' if admin else 'Los geoprocesos y la edición son solo para el administrador.' }}</p>
             </div>
         </aside>
     </div>
@@ -231,6 +266,7 @@
     <footer class="v3-tb-estado">
         <span id="v3-tb-coord">Coordenada —</span>
         <span id="v3-tb-escala">Escala —</span>
+        <span id="v3-tb-ed-estado" class="v3-tb-ed-estado" aria-live="polite"></span>
         <span class="v3-espacio"></span>
         <span title="Sistema de referencia del mapa, de la API y de las exportaciones">EPSG:4258</span>
     </footer>
@@ -308,6 +344,31 @@
         <div class="v3-tb-info" id="v3-tb-info"></div>
     </div>
 </div>
+<!-- Formulario genérico (campos, calculadora, importar, procesos, renombrar): lo rellena v3-tabla-edicion.js -->
+<div class="v3-velo" id="v3-tb-dlg-form" hidden>
+    <div class="v3-tb-dlg" role="dialog" aria-modal="true" aria-labelledby="v3-tb-form-titulo">
+        <div class="v3-tb-dlg-cab"><h2 id="v3-tb-form-titulo"></h2>
+            <button type="button" class="v3-tb-cerrar" data-accion="cerrar-dlg" aria-label="Cerrar">✕</button></div>
+        <form id="v3-tb-form" novalidate>
+            <div id="v3-tb-form-cuerpo" class="v3-tb-form-cuerpo"></div>
+            <div class="v3-tb-error" id="v3-tb-form-error" role="alert" hidden></div>
+            <div class="v3-tb-dlg-pie">
+                <button type="button" class="v3-tb-btn" data-accion="cerrar-dlg">Cancelar</button>
+                <button type="submit" class="v3-tb-principal" id="v3-tb-form-ok">Aceptar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Confirmación -->
+<div class="v3-velo" id="v3-tb-dlg-conf" hidden>
+    <div class="v3-tb-dlg estrecho" role="alertdialog" aria-modal="true" aria-labelledby="v3-tb-conf-titulo" aria-describedby="v3-tb-conf-texto">
+        <div class="v3-tb-dlg-cab"><h2 id="v3-tb-conf-titulo"></h2></div>
+        <p class="v3-tb-conf-texto" id="v3-tb-conf-texto"></p>
+        <div class="v3-tb-dlg-pie" id="v3-tb-conf-botones"></div>
+    </div>
+</div>
+
 <template id="v3-tb-ayuda-exp">
     <p>Como en QGIS: los campos van entre comillas dobles y los textos entre comillas simples.</p>
     <ul>
@@ -325,4 +386,5 @@
 <script src="{{ url_for('static', filename='js/vendor/leaflet.js') }}"></script>
 <script src="{{ url_for('static', filename='js/layers/symbology.js') }}"></script>
 <script src="{{ url_for('static', filename='v3/js/v3-tabla.js') }}"></script>
+<script src="{{ url_for('static', filename='v3/js/v3-tabla-edicion.js') }}"></script>
 {% endblock %}

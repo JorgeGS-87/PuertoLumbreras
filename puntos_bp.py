@@ -121,7 +121,16 @@ def obtener_puntos_interes():
     # Si el diccionario está vacío, intentar recarga desde disco antes de fallar
     if not state.PuntosDinteres_dic:
         puntos_path = os.path.join('static', 'data', 'PuntosDinteres.zip')
-        if os.path.exists(puntos_path):
+        try:                                   # fase 6b: el gpkg editado en /tabla, si existe
+            import almacen_capas
+            dic_tabla = almacen_capas.pois_por_tipo()
+        except Exception:
+            log.exception("No se pudo leer DB/capas/puntos_interes.gpkg")
+            dic_tabla = None
+        if dic_tabla:
+            with state._puntos_lock:
+                state.PuntosDinteres_dic.update(dic_tabla)
+        elif os.path.exists(puntos_path):
             try:
                 nuevo_dic, _, _ = leer_puntos_zip(puntos_path)
                 if nuevo_dic:
