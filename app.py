@@ -24,7 +24,7 @@ import logging
 log = logging.getLogger('georuta')
 
 from extensions import db, socketio
-import models   # noqa: F401  — registra los modelos antes de db.create_all()
+import models   # registra los modelos antes de db.create_all() (y migrar_esquema)
 import sockets  # noqa: F401  — registra los handlers @socketio.on al importarse
 from auth_utils import _conectar_mongo
 from capas_init import cargar_capas_arranque
@@ -94,6 +94,7 @@ for _bp in (paginas_bp, auth_bp, vias_bp, puntos_bp, portales_bp, rutas_bp,
 # Crear tablas si no existen (idempotente, no destruye datos)
 with app.app_context():
     db.create_all()
+    models.migrar_esquema()      # columnas nuevas en tablas que ya existían (p. ej. modificado_por)
 
 
 # ==================== Errores ====================

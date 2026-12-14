@@ -96,8 +96,8 @@
 
     // ── Formulario de acceso (modal y página) ────────────────────────────────
     const TEXTOS = {
-        entrar: { sub: 'Accede a tus obstáculos, eventos e historial.', boton: 'Entrar' },
-        crear:  { sub: 'Guarda tus obstáculos, eventos e historial.', boton: 'Crear cuenta' },
+        entrar: { sub: 'Accede a tus obstáculos e historial.', boton: 'Entrar' },
+        crear:  { sub: 'Guarda tus obstáculos e historial.', boton: 'Crear cuenta' },
     };
 
     function iniciarAcceso(raiz) {

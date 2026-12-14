@@ -1,5 +1,5 @@
 {% extends 'v3/base.html' %}
-{# Escritorio v3 (Fase 1: estructura). Diseño: docs/v3/maqueta/Main.dc.html #}
+{# Escritorio v3 (fases 1-3). Diseño: docs/v3/maqueta/Main.dc.html #}
 {% block titulo %}GeoRuta v3{% endblock %}
 {% block pagina %}escritorio{% endblock %}
 {% block css_previo %}
@@ -118,6 +118,10 @@
                     </div>
                 </div>
                 <div class="v3-ruta-res" id="v3-ruta-res" aria-live="polite"></div>
+                <div class="v3-ruta-pie">
+                    <button type="button" class="v3-pie-modo" data-modo-mapa="obstaculos" aria-pressed="false">Obstáculos</button>
+                    <button type="button" class="v3-pie-modo" data-modo-mapa="eventos" aria-pressed="false" data-solo-admin hidden>Evento</button>
+                </div>
             </section>
             <section data-seccion="capas" hidden>
                 <div class="v3-pendiente">Capas, leyenda de vías y categorías con horarios: fase 4. Las vías y los puntos de interés ya se cargan en el mapa.</div>
@@ -167,8 +171,8 @@
                 <button type="button" class="v3-chip" data-chip="salud" aria-pressed="false"><i style="background: #dc2626"></i>Centros de salud</button>
                 <button type="button" class="v3-chip" data-chip="colegios" aria-pressed="false"><i style="background: #7c3aed"></i>Colegios</button>
                 <button type="button" class="v3-chip" data-chip="farmacias" aria-pressed="false"><i style="background: #16a34a"></i>Farmacias</button>
-                <button type="button" class="v3-chip" data-chip="obstaculos" aria-pressed="false"><i style="background: #ea580c"></i>Obstáculos</button>
-                <button type="button" class="v3-chip" data-chip="eventos" aria-pressed="false"><i style="background: #0d9488"></i>Eventos</button>
+                <button type="button" class="v3-chip" data-chip="obstaculos" aria-pressed="true" title="Mostrar u ocultar los obstáculos (ocultos siguen contando en las rutas)"><i style="background: #ea580c"></i>Obstáculos</button>
+                <button type="button" class="v3-chip" data-chip="eventos" aria-pressed="true" title="Mostrar u ocultar los eventos (ocultos siguen contando en las rutas)"><i style="background: #0d9488"></i>Eventos</button>
             </div>
         </div>
 
@@ -180,6 +184,68 @@
             <button type="button" class="v3-ctrl v3-ctrl-compartida" id="v3-compartida" aria-pressed="false" aria-label="Capa de obstáculos compartida" title="Capa de obstáculos compartida">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="6" rx="1"/><path d="M6 7l4 6M12 7l4 6M5 13v7M19 13v7"/></svg>
             </button>
+        </div>
+
+        <!-- Modos Obstáculos (naranja) y Eventos (verde): banda, tarjeta, paneles y formulario -->
+        <div class="v3-sobre-mapa v3-banda-modo" id="v3-banda-modo" hidden>
+            <span class="v3-banda-icono" id="v3-banda-icono" aria-hidden="true"></span>
+            <span id="v3-banda-texto" role="status" aria-live="polite"></span>
+            <button type="button" class="v3-banda-sec" id="v3-cerrar-zona" hidden>Cerrar zona</button>
+            <button type="button" class="v3-banda-btn" id="v3-terminar-modo">Terminar</button>
+        </div>
+
+        <div class="v3-sobre-mapa v3-tarjeta-obs" id="v3-nueva-barrera" role="dialog" aria-labelledby="v3-nb-titulo" hidden>
+            <div class="v3-tob-cab"><strong id="v3-nb-titulo">Nueva barrera</strong><span id="v3-nb-calle"></span></div>
+            <div class="v3-tob-aviso" id="v3-nb-aviso" hidden>No hay ninguna vía a menos de 7 m: este obstáculo no afectará a las rutas.</div>
+            <label class="v3-tob-campo">ID (opcional)
+                <input type="text" id="v3-nb-id" placeholder="p. ej. OBS-03" maxlength="64" autocomplete="off" spellcheck="false">
+            </label>
+            <div class="v3-tob-error" id="v3-nb-error" role="alert" hidden></div>
+            <div class="v3-niveles" role="radiogroup" aria-label="Nivel" id="v3-nb-niveles"></div>
+            <div class="v3-tob-acciones">
+                <button type="button" class="v3-btn-sec v3-hov" data-accion="cancelar-barrera">Cancelar</button>
+                <button type="button" class="v3-btn-obs" data-accion="colocar-barrera">Colocar</button>
+            </div>
+        </div>
+
+        <section class="v3-sobre-mapa v3-flot" id="v3-flot-obs" aria-labelledby="v3-flot-obs-titulo" hidden>
+            <div class="v3-flot-cab"><h2 id="v3-flot-obs-titulo">Mis obstáculos</h2><span class="v3-flot-n" id="v3-flot-obs-n">0</span></div>
+            <div class="v3-flot-lista" id="v3-flot-obs-lista"></div>
+            <div class="v3-flot-pie">
+                <button type="button" class="v3-hov" data-accion="importar-obs" data-con-sesion hidden>Importar</button>
+                <button type="button" class="v3-hov" data-accion="exportar-obs" data-con-sesion hidden>Exportar</button>
+                <button type="button" class="v3-hov peligro" data-accion="limpiar-obs">Limpiar</button>
+            </div>
+            <input type="file" id="v3-archivo-obs" accept=".gpkg,.geojson,.zip,.shp,.csv" hidden>
+        </section>
+
+        <section class="v3-sobre-mapa v3-flot" id="v3-flot-ev" aria-labelledby="v3-flot-ev-titulo" hidden>
+            <div class="v3-flot-cab"><h2 id="v3-flot-ev-titulo">Eventos</h2><span class="v3-flot-n" id="v3-flot-ev-n">0</span></div>
+            <div class="v3-flot-lista" id="v3-flot-ev-lista"></div>
+            <div class="v3-flot-pie">
+                <button type="button" class="v3-hov" data-accion="importar-ev">Importar</button>
+                <button type="button" class="v3-hov" data-accion="exportar-ev">Exportar</button>
+                <button type="button" class="v3-hov peligro" data-accion="limpiar-ev">Limpiar</button>
+            </div>
+            <input type="file" id="v3-archivo-ev" accept=".gpkg,.geojson,.zip,.shp" hidden>
+        </section>
+
+        <div class="v3-sobre-mapa v3-form-ev" id="v3-form-evento" role="dialog" aria-labelledby="v3-fe-titulo" hidden>
+            <form id="v3-fe-form" novalidate>
+                <strong id="v3-fe-titulo">Nuevo evento</strong>
+                <label class="v3-tob-campo">Nombre<input type="text" name="nombre" maxlength="120" placeholder="p. ej. Cabalgata de Reyes" autocomplete="off"></label>
+                <div class="v3-fe-fila">
+                    <label class="v3-tob-campo">Fecha<input type="date" name="fecha"></label>
+                    <label class="v3-tob-campo">Hora<input type="time" name="hora"></label>
+                    <label class="v3-tob-campo">Horas<input type="number" name="horas" min="0.5" max="720" step="0.5" value="2"></label>
+                </div>
+                <div class="v3-niveles" role="radiogroup" aria-label="Nivel" id="v3-fe-niveles"></div>
+                <div class="v3-tob-error" id="v3-fe-error" role="alert" hidden></div>
+                <div class="v3-tob-acciones">
+                    <button type="button" class="v3-btn-sec v3-hov" data-accion="cancelar-evento">Cancelar</button>
+                    <button type="submit" class="v3-btn-ev">Crear evento</button>
+                </div>
+            </form>
         </div>
 
         <!-- Zoom -->
@@ -217,8 +283,8 @@
         <h3>Acciones</h3>
         <button type="button" class="v3-menu-item" data-menu="compartir-ruta">Compartir ruta</button>
         <button type="button" class="v3-menu-item" data-pendiente="Imprimir o exportar a PDF: próximamente">Imprimir o exportar a PDF</button>
-        <button type="button" class="v3-menu-item" data-pendiente="Añadir obstáculo: fase 3">Añadir obstáculo</button>
-        <button type="button" class="v3-menu-item" data-pendiente="Crear evento: fase 3">Crear evento</button>
+        <button type="button" class="v3-menu-item" data-menu="obstaculos">Añadir obstáculo</button>
+        <button type="button" class="v3-menu-item" data-menu="eventos" data-solo-admin hidden>Crear evento</button>
     </div>
     <div class="v3-menu-grupo" data-solo-admin hidden>
         <h3>Administración</h3>
@@ -234,6 +300,15 @@
         <button type="button" class="v3-menu-item" data-pendiente="Créditos: fase 4">Créditos</button>
     </div>
 </nav>
+
+<!-- Confirmación (descartar, limpiar, importar…) -->
+<div class="v3-velo" id="v3-dlg-confirmar" hidden>
+    <div class="v3-dialogo v3-dialogo-confirmar" role="alertdialog" aria-modal="true" aria-labelledby="v3-conf-titulo" aria-describedby="v3-conf-texto">
+        <div class="v3-dialogo-cab"><h2 id="v3-conf-titulo"></h2></div>
+        <p class="v3-conf-texto" id="v3-conf-texto"></p>
+        <div class="v3-conf-botones" id="v3-conf-botones"></div>
+    </div>
+</div>
 
 <!-- Compartir ruta -->
 <div class="v3-velo" id="v3-dlg-compartir" hidden>
@@ -288,4 +363,6 @@
     <!-- v3 -->
     <script src="{{ url_for('static', filename='v3/js/v3-escritorio.js') }}"></script>
     <script src="{{ url_for('static', filename='v3/js/v3-ruta.js') }}"></script>
+    <script src="{{ url_for('static', filename='v3/js/v3-obstaculos.js') }}"></script>
+    <script src="{{ url_for('static', filename='v3/js/v3-eventos.js') }}"></script>
 {% endblock %}

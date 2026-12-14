@@ -754,7 +754,7 @@ class Component extends DCLogic {
       cerrarLogin: () => this.setState({ login: null }),
       loginTabs: [['entrar', 'Iniciar sesión', '#2563eb'], ['crear', 'Crear cuenta', '#4f46e5']].map(([id, label, c]) => ({ label, pick: () => this.setState({ login: id }),
         style: 'flex: 1; height: 36px; border: none; border-radius: 9px; font: inherit; font-size: 14px; cursor: pointer; ' + (s.login === id ? 'background: #ffffff; font-weight: 700; color: ' + c + '; box-shadow: 0 1px 3px rgba(15,23,42,.14)' : 'background: transparent; color: #57534e') })),
-      loginSub: s.login === 'crear' ? 'Guarda tus obstáculos, eventos e historial.' : 'Accede a tus obstáculos, eventos e historial.',
+      loginSub: s.login === 'crear' ? 'Guarda tus obstáculos e historial.' : 'Accede a tus obstáculos e historial.',
       entrarStyle: 'height: 44px; border: none; border-radius: 10px; color: #ffffff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; background: ' + (s.login === 'crear' ? '#4f46e5' : '#2563eb'),
       textoEntrar: s.login === 'crear' ? 'Crear cuenta' : 'Entrar',
       entrar: () => { const t = s.login === 'crear' ? 'Cuenta creada. Sesión iniciada' : 'Sesión iniciada'; this.setState({ login: null, sesionLocal: 'usuario', aviso: t }); clearTimeout(this._av); this._av = setTimeout(() => this.setState({ aviso: null }), 2600); },

@@ -13,6 +13,11 @@
  *   &t=salir|llegar&h=YYYY-MM-DDTHH:MM   (h en hora local de Madrid, sin zona).
  *   eo = opciones de emergencia respetadas: v velocidad, g giros, s sentido.
  *   Los obstáculos privados no viajan en el enlace.
+ *
+ * Fase 3: los obstáculos (v3ObstaculosRuta, la lista activa: privada o capa
+ * compartida) y los eventos (v3EventosRuta) van en la petición; al cambiar
+ * cualquiera ('v3:incidencias') la ruta se recalcula sola. Los ocultos con su
+ * chip siguen contando y la tarjeta lo indica («incluye N ocultos»).
  */
 (function () {
     'use strict';
@@ -147,7 +152,7 @@
 
     // Clic en el mapa con el panel abierto: rellena el campo con el foco o el primero vacío
     map.on('click', e => {
-        if (!panelAbierto()) return;
+        if (!panelAbierto() || window.v3CapturaClic?.()) return;     // modo Obstáculos/Eventos o «Mover»
         let cual = st.foco;
         if (!cual) cual = !st.origen ? 'origen' : (!st.destino ? 'destino' : null);
         if (!cual) return;
@@ -299,6 +304,7 @@
             detalles: true,
             eventos: (typeof window.v3EventosRuta === 'function' && window.v3EventosRuta()) || [],
         });
+        if (typeof window.v3ObstaculosRuta === 'function') p.obstaculos = window.v3ObstaculosRuta();
         delete p.tipo_vehiculo;                    // formato nuevo: vehiculo + emergencia
         delete p.factor_eventos_global;            // v3: eventos por polígono (cada tramo)
         if (fechaSalida) p.salida = textoFecha(fechaSalida);
@@ -378,7 +384,11 @@
             if (i === st.sel) return;
             const linea = L.polyline(coords(r), { pane: 'v3Rutas', color: COLOR.alternativa, weight: 6, opacity: 0.9,
                 className: 'v3-ruta-alt', dashArray: pie ? '2 10' : null, lineCap: 'round' });
-            linea.on('click', ev => { L.DomEvent.stop(ev); seleccionar(i); });
+            linea.on('click', ev => {
+                if (window.v3CapturaClic?.()) return;                 // el clic es para colocar algo en el mapa
+                L.DomEvent.stop(ev);
+                seleccionar(i);
+            });
             linea.bindTooltip(`${fmtTiempo(r.ruta.properties.tiempo_minutos)} · ${fmtKm(r.ruta.properties.distancia_km)}`, { sticky: true });
             linea.addTo(capaRutas);
         });
@@ -420,7 +430,18 @@
         const nObs = r.incidencias?.obstaculos?.length || 0, nEv = r.incidencias?.eventos?.length || 0;
         if (nObs) out.push([nObs + (nObs === 1 ? ' obstáculo' : ' obstáculos'), 'obs']);
         if (nEv) out.push([nEv + (nEv === 1 ? ' evento' : ' eventos'), 'ev']);
+        const ocultos = ocultosEn(r);
+        if (ocultos) out.push([`incluye ${ocultos} ${ocultos === 1 ? 'oculto' : 'ocultos'}`, 'oculto']);
         return out.map(([t, k]) => `<span class="v3-ruta-chip ${k}">${escapar(t)}</span>`).join('');
+    }
+
+    // Obstáculos y eventos de la ruta (con penalización) cuyas capas están ocultas con su chip
+    const infoObs = id => window.v3InfoObstaculo?.(id) || null;
+    const infoEv = id => window.v3InfoEvento?.(id) || null;
+    function ocultosEn(r) {
+        const inc = r.incidencias || {};
+        return (inc.obstaculos || []).filter(o => infoObs(o.id)?.oculto).length +
+               (inc.eventos || []).filter(e => infoEv(e.id)?.oculto).length;
     }
 
     function salidaDe(r) {
@@ -462,13 +483,27 @@
         if (!r) { st.detalle = false; pintarResultados(); return; }
         const p = r.ruta.properties, inc = r.incidencias || {}, pen = inc.penalizacion || {};
         const filas = [];
-        const fila = (clase, titulo, lugar, efecto) => filas.push(
-            `<div class="v3-incid ${clase}"><i></i><div><strong>${escapar(titulo)}</strong>${lugar ? `<span>${escapar(lugar)}</span>` : ''}</div><b>${escapar(efecto)}</b></div>`);
-        (inc.obstaculos || []).forEach(o => fila('obs', `Obstáculo nivel ${o.nivel}`, o.id != null ? `ID ${o.id}` : '', '+' + fmtSegundos(o.extra_s)));
-        (inc.eventos || []).forEach(e => fila('ev', 'Evento' + (e.nombre ? ' · ' + e.nombre : ''), '', '+' + fmtSegundos(e.extra_s)));
-        (inc.evitados || []).forEach(e => e.tipo === 'obstaculo'
-            ? fila('obs', `Obstáculo nivel ${e.nivel}`, e.id != null ? `ID ${e.id}` : '', 'Evitado')
-            : fila('ev', 'Evento' + (e.nombre ? ' · ' + e.nombre : ''), '', 'Evitado'));
+        // Con `ver` (obstáculo o evento que sigue en el mapa) la fila es un botón que lo centra
+        const fila = (clase, titulo, lugar, efecto, ver) => filas.push(ver
+            ? `<button type="button" class="v3-incid ${clase}" data-incid="${filas.length}"><i></i><div><strong>${escapar(titulo)}</strong>${lugar ? `<span>${escapar(lugar)}</span>` : ''}</div><b>${escapar(efecto)}</b></button>`
+            : `<div class="v3-incid ${clase}"><i></i><div><strong>${escapar(titulo)}</strong>${lugar ? `<span>${escapar(lugar)}</span>` : ''}</div><b>${escapar(efecto)}</b></div>`);
+        verIncid = [];
+        const obs = (o, efecto) => {
+            const info = infoObs(o.id);
+            const nivel = info ? info.nombreNivel : `nivel ${o.nivel}`;
+            verIncid[filas.length] = info && info.ver;
+            fila('obs', `Obstáculo · ${nivel}`, [info ? info.etiqueta : (o.id != null ? `ID ${o.id}` : ''), info && info.calle,
+                info && info.oculto ? 'oculto' : ''].filter(Boolean).join(' · '), efecto, info && info.ver);
+        };
+        const ev = (e, efecto) => {
+            const info = infoEv(e.id);
+            verIncid[filas.length] = info && info.ver;
+            fila('ev', 'Evento' + (e.nombre ? ' · ' + e.nombre : ''), info ? [info.nombreNivel, info.cuando, info.oculto ? 'oculto' : ''].filter(Boolean).join(' · ') : '',
+                efecto, info && info.ver);
+        };
+        (inc.obstaculos || []).forEach(o => obs(o, '+' + fmtSegundos(o.extra_s)));
+        (inc.eventos || []).forEach(e => ev(e, '+' + fmtSegundos(e.extra_s)));
+        (inc.evitados || []).forEach(e => (e.tipo === 'obstaculo' ? obs(e, 'Evitado') : ev(e, 'Evitado')));
         if (pen.anchura_s > 0) fila('otra', 'Vías estrechas para camión', 'Penalización por anchura', '+' + fmtSegundos(pen.anchura_s));
         if (pen.calendario_s > 0) fila('otra', 'Tráfico según el calendario', 'Día y hora de salida', '+' + fmtSegundos(pen.calendario_s));
         const pasos = (r.indicaciones || []).map((t, i) =>
@@ -491,9 +526,11 @@
         res.scrollTop = 0;
     }
 
+    let verIncid = [];
     res.addEventListener('click', e => {
         const b = e.target.closest('button');
         if (!b) return;
+        if (b.dataset.incid !== undefined) { verIncid[Number(b.dataset.incid)]?.(); return; }
         if (b.dataset.ruta !== undefined) seleccionar(Number(b.dataset.ruta));
         else if (b.dataset.accion === 'detalles') { st.detalle = true; pintarResultados(); }
         else if (b.dataset.accion === 'volver') { st.detalle = false; pintarResultados(); }
@@ -570,12 +607,20 @@
             }
             pintarControles();
             pintarResultados();
-            if (!st.origen) setTimeout(() => inputs.origen.focus(), 0);
+            programar();                         // por si cambiaron obstáculos o eventos con el panel cerrado
+            if (!st.origen && !window.v3Modos?.actual) setTimeout(() => inputs.origen.focus(), 0);
         } else if (map.hasLayer(grupo)) {
             map.removeLayer(grupo);
         }
         aplicarAcento();
     });
+
+    // ── Obstáculos y eventos (fase 3) ────────────────────────────────────────
+    document.addEventListener('v3:incidencias', e => {
+        if (e.detail && e.detail.tipo === 'visibilidad') { if (st.rutas.length) pintarResultados(); return; }
+        if (panelAbierto()) programar();     // misma petición que la última → no se repite (ultimaClave)
+    });
+    document.addEventListener('v3:modo', aplicarAcento);
 
     // ── Enlace compartido: /v3?o=…&d=…&v=…&e=…&eo=…&t=…&h=… ───────────────────
     const params = (window.GEORUTA_V3 && window.GEORUTA_V3.params) || {};

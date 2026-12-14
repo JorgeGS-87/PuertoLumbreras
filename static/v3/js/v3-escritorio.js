@@ -1,5 +1,5 @@
 /**
- * v3-escritorio.js — Escritorio de la v3 (Fase 1: estructura).
+ * v3-escritorio.js — Escritorio de la v3 (estructura, fase 1; modos y diálogo de confirmación, fase 3).
  *
  * Adaptador sobre los módulos compartidos con v1/v2, sin modificarlos:
  *   · map-config.js crea `map`, las capas base (`capasBase`) y los globales de ruta.
@@ -9,6 +9,11 @@
  * Incluye: rail y panel lateral, menú desplegable (☰), buscador de direcciones y
  * POIs, Cómo llegar (estructura), chips, Home, capa compartida (estado), zoom y
  * rejilla de mapas base. Lo que llega en fases posteriores avisa de ello.
+ *
+ * Fase 3: window.v3Modos coordina los modos del mapa (obstáculos, eventos): solo
+ * uno a la vez; al cambiar, el que sale puede negarse (algo a medias que el
+ * usuario quiere conservar). window.v3Confirmar muestra un diálogo con botones
+ * y devuelve una promesa con el id del botón pulsado (null si se cierra).
  */
 (function () {
     'use strict';
@@ -104,6 +109,76 @@
         abrirPanel(b.dataset.panel);
     }));
     $('[data-accion="cerrar-panel"]').addEventListener('click', () => abrirPanel(null));
+
+    // ── Diálogo de confirmación ──────────────────────────────────────────────
+    // botones: [{ id, texto, tipo: 'principal'|'peligro'|'' }]; el último recibe el foco
+    let _confirmar = null;
+    function v3Confirmar(titulo, texto, botones) {
+        const velo = $('#v3-dlg-confirmar');
+        if (_confirmar) _confirmar(null);
+        $('#v3-conf-titulo').textContent = titulo;
+        $('#v3-conf-texto').textContent = texto || '';
+        const caja = $('#v3-conf-botones');
+        caja.innerHTML = '';
+        (botones || [{ id: 'no', texto: 'Cancelar' }, { id: 'si', texto: 'Aceptar', tipo: 'principal' }]).forEach(b => {
+            const el = document.createElement('button');
+            el.type = 'button';
+            el.className = 'v3-conf-btn' + (b.tipo ? ' ' + b.tipo : '');
+            el.textContent = b.texto;
+            el.dataset.id = b.id;
+            caja.appendChild(el);
+        });
+        const foco = document.activeElement;
+        velo.hidden = false;
+        caja.lastElementChild?.focus();
+        return new Promise(resolver => {
+            _confirmar = id => {
+                _confirmar = null;
+                velo.hidden = true;
+                foco?.focus?.();
+                resolver(id);
+            };
+        });
+    }
+    window.v3Confirmar = v3Confirmar;
+    window.v3ConfirmarAbierto = () => !!_confirmar;
+    $('#v3-conf-botones').addEventListener('click', e => {
+        const b = e.target.closest('[data-id]');
+        if (b && _confirmar) _confirmar(b.dataset.id);
+    });
+    $('#v3-dlg-confirmar').addEventListener('mousedown', e => { if (e.target.id === 'v3-dlg-confirmar' && _confirmar) _confirmar(null); });
+
+    // ── Modos del mapa (obstáculos, eventos) ─────────────────────────────────
+    const salidas = {};
+    const v3Modos = window.v3Modos = {
+        actual: null,
+        registrar(nombre, salir) { salidas[nombre] = salir; },
+        // Entra en un modo; si había otro, le pide salir (puede negarse)
+        async entrar(nombre) {
+            if (this.actual === nombre) return true;
+            if (this.actual && !(await this.salir())) return false;
+            this.actual = nombre;
+            aplicarModo();
+            return true;
+        },
+        // Pide al modo actual que salga (false si el usuario prefiere seguir en él)
+        async salir() {
+            if (!this.actual) return true;
+            const nombre = this.actual;
+            const ok = await salidas[nombre]();
+            if (ok && this.actual === nombre) { this.actual = null; aplicarModo(); }
+            return ok;
+        },
+        async alternar(nombre) { return this.actual === nombre ? this.salir() : this.entrar(nombre); },
+    };
+    function aplicarModo() {
+        const m = v3Modos.actual;
+        if (m) document.body.dataset.modo = m;
+        else if (document.body.dataset.modo === 'obstaculos' || document.body.dataset.modo === 'eventos') document.body.dataset.modo = 'normal';
+        $$('[data-modo-mapa]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.modoMapa === m)));
+        document.dispatchEvent(new CustomEvent('v3:modo', { detail: m }));
+    }
+    $$('[data-modo-mapa]').forEach(b => b.addEventListener('click', () => v3Modos.alternar(b.dataset.modoMapa)));
     $('[data-accion="preguntar"]').addEventListener('click', () => aviso('Preguntar a GeoRuta: próximamente'));
 
     // ── Menú desplegable (☰) ─────────────────────────────────────────────────
@@ -120,6 +195,7 @@
         const b = e.target.closest('[data-menu]');
         if (b && b.dataset.menu === 'compartida') { abrirMenu(false); alternarCompartida(); }
         if (b && b.dataset.menu === 'compartir-ruta') { abrirMenu(false); window.v3CompartirRuta?.(); }
+        if (b && (b.dataset.menu === 'obstaculos' || b.dataset.menu === 'eventos')) { abrirMenu(false); v3Modos.entrar(b.dataset.menu); }
     });
 
     function mostrarRail(ver) {
@@ -142,7 +218,8 @@
     // ── Chips de filtro ─────────────────────────────────────────────────────
     // Los de categorías de POI filtran los puntos del mapa: con alguno activo
     // solo se ven esas categorías; sin ninguno, todas. Obstáculos y Eventos
-    // solo guardan su estado (sus capas llegan en fases posteriores).
+    // muestran u ocultan sus capas (v3-obstaculos.js y v3-eventos.js escuchan
+    // 'v3:chips'); aunque estén ocultos siguen contando en las rutas.
     const CHIP_CATEGORIA = { salud: 'Centros de salud', colegios: 'Centros Escolares', farmacias: 'Farmacias' };
     let marcadoresPoi = [], grupoPoi = null;
     // Centros de salud: mismo rojo que el chip, con cruz blanca para distinguirlos
@@ -179,21 +256,21 @@
             else if (!ver && grupo.hasLayer(m)) grupo.removeLayer(m);
         });
     }
-    $$('.v3-chip').forEach(c => c.addEventListener('click', () => {
-        const on = c.getAttribute('aria-pressed') !== 'true';
+    function ponerChip(c, on) {
         c.setAttribute('aria-pressed', String(on));
         estado.chips[c.dataset.chip] = on;
         aplicarChips();
         document.dispatchEvent(new CustomEvent('v3:chips', { detail: Object.assign({}, estado.chips) }));
-    }));
-
-    // ── Capa compartida (estado; la capa en sí llega en la fase 3) ──────────
-    function alternarCompartida() {
-        estado.compartida = !estado.compartida;
-        $('#v3-compartida').setAttribute('aria-pressed', String(estado.compartida));
-        aviso(estado.compartida ? 'Capa compartida de obstáculos activada' : 'Capa compartida de obstáculos desactivada');
-        document.dispatchEvent(new CustomEvent('v3:compartida', { detail: estado.compartida }));
     }
+    $$('.v3-chip').forEach(c => {
+        estado.chips[c.dataset.chip] = c.getAttribute('aria-pressed') === 'true';
+        c.addEventListener('click', () => ponerChip(c, c.getAttribute('aria-pressed') !== 'true'));
+    });
+    // Al entrar en un modo se enciende su chip (lo que se crea tiene que verse)
+    window.v3ActivarChip = id => { const c = $(`.v3-chip[data-chip="${id}"]`); if (c && !estado.chips[id]) ponerChip(c, true); };
+
+    // ── Capa compartida (la gestiona v3-obstaculos.js) ──────────────────────
+    function alternarCompartida() { window.v3AlternarCompartida?.(); }
     $('#v3-compartida').addEventListener('click', alternarCompartida);
 
     // ── Buscador: direcciones (portales) y puntos de interés ────────────────
@@ -288,6 +365,8 @@
     document.addEventListener('click', e => { if (!e.target.closest('.v3-bases-zona')) abrirBases(false); });
     document.addEventListener('keydown', e => {
         if (e.key !== 'Escape') return;
+        // Con el diálogo de confirmación abierto, Esc solo lo cierra (sin elegir nada)
+        if (_confirmar) { _confirmar(null); e.stopImmediatePropagation(); return; }
         abrirMenu(false);
         abrirBases(false);
     });
@@ -318,5 +397,5 @@
         aviso(`Capa «${params.capa}» no disponible en el mapa`, 'warning');
     }
 
-    console.info('[v3] Escritorio listo (fase 2)');
+    console.info('[v3] Escritorio listo (fase 3)');
 })();

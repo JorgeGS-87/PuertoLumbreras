@@ -681,3 +681,99 @@ V3 - FASE 2: CÓMO LLEGAR (13/12/2026)
          obstáculos de route-manager.js y los eventos que devuelva
          window.v3EventosRuta(), que la fase 3 debe definir.
 [PENDIENTE] Cuando la v3 esté completa, decidir si / apunta a la v3.
+[OK]     14/12/2026: Yerma da por buena la fase 2.
+[PENDIENTE] Tráfico real: precargar los datos al arrancar el servidor y, si
+         la descarga tarda más de ~5 s, calcular sin tráfico y avisar "sin
+         datos de tráfico" (hoy la primera ruta larga tarda ~1 min).
+[PENDIENTE] Camión: revisar con el tutor la penalización por anchura (más de
+         20 min en 8 km, unos 17 km/h de media).
+
+========================================================================
+V3 - FASE 3: OBSTÁCULOS Y EVENTOS (14/12/2026)
+========================================================================
+[HECHO]  /v3: modo Obstáculos (static/v3/js/v3-obstaculos.js). Botón
+         "Obstáculos" al pie del panel Cómo llegar y en el menú ☰. Clic en una
+         vía → tarjeta con calle o cruce, ID opcional (letras, números, - y _,
+         sin repetir) y nivel: Precaución (×1,5 tiempo), Peligro (×3) o
+         Bloqueado (tramo cortado), que corresponden a obstrucción
+         0,33/0,67/0,99 como en la v1. Popup con nivel, Mover y Eliminar.
+         Panel flotante con la lista, Importar, Exportar y Limpiar.
+[HECHO]  Modo Evento (static/v3/js/v3-eventos.js), solo admin: zona por
+         vértices (cerrar con clic derecho o "Cerrar zona", mínimo 3), nombre,
+         fecha, hora, duración (hasta 720 h) y afluencia (los tres niveles). Se
+         guardan en memoria del navegador, como en la v1. Salir con la zona a
+         medias pregunta "Seguir dibujando / Descartar".
+[HECHO]  Conexión con Cómo llegar: la ruta se recalcula al crear, mover,
+         cambiar o borrar un obstáculo o evento (también los que llegan de
+         otro usuario por la capa compartida). Las tarjetas y los detalles
+         nombran cada incidencia; clic en la fila → centra y abre su popup.
+         Los eventos solo cuentan si están activos en la hora de la ruta.
+[HECHO]  Chips Obstáculos/Eventos: ocultan la capa, pero lo oculto sigue
+         penalizando y la tarjeta lo indica: "incluye N ocultos".
+[HECHO]  Capa compartida (botón del mapa): la edita cualquier registrado o
+         admin; el invitado ve el diálogo de acceso. Con la capa activa, los
+         obstáculos que se crean van a la capa y los privados se apartan
+         (vuelven al cerrarla). El popup muestra "Creado por X el …" y
+         "Último cambio: Y, …".
+[HECHO]  models.py: columna nueva obstaculos_compartidos.modificado_por
+         (modificado_en ya existía). Migración
+         idempotente models.migrar_esquema() tras db.create_all(): ALTER TABLE
+         ADD COLUMN si falta. Probada sobre una copia de la BD real: se
+         conservan las filas. "autor" pasa a ser siempre quien lo creó (antes,
+         mover lo sobrescribía).
+[HECHO]  sockets.py: los eventos de la capa compartida responden con ack
+         ({ok, obstaculo|id} o {ok:false, error}) para que la v3 avise del
+         fallo; la v1 no pasa callback y sigue igual. Las difusiones van solo
+         a la sala "capa_compartida" (registrados y admin): el invitado ya no
+         recibe los cambios, coherente con que la API REST le da 401.
+[HECHO]  CORS del socket (extensions.origen_socket_permitido): se acepta el
+         propio origen (Host o X-Forwarded-Host, vale para el túnel) y los de
+         SOCKETIO_ORIGENES (lista separada por comas en .env; añadida vacía a
+         .env.example). Sin cabecera Origin se acepta (clientes no
+         navegador).
+[HECHO]  Sesión privada (registrados): guardado automático 1,5 s tras cada
+         cambio (y al cerrar la pestaña), mismo formato que la v1. Al entrar,
+         diálogo "Tus obstáculos guardados": Recuperar / Descartar. Al cerrar
+         sesión se quitan del mapa los privados de la cuenta y la capa
+         compartida.
+[HECHO]  Importar/Exportar obstáculos (registrados) y eventos (admin) con los
+         endpoints de la v1 (GeoPackage, Shapefile, CSV; GeoJSON al importar).
+         IDs repetidos → un solo diálogo por archivo: Cancelar / Saltar /
+         Renombrar (sufijo -2, -3…; eventos "Nombre (2)").
+[HECHO]  Texto del modal de acceso: "Accede a tus obstáculos e historial." /
+         "Guarda tus obstáculos e historial." (como la maqueta Main.dc.html,
+         actualizada por Yerma).
+[HECHO]  tests/test_capa_compartida.py (29 tests): permisos por rol en REST y
+         socket, difusión a la sala, autor/modificado_por, validaciones, v1 sin
+         callback, aislamiento privado/compartido, importar/exportar por rol,
+         migración sobre esquema antiguo y CORS (también por /socket.io).
+[VERIFICADO] pytest: 152 passed (123 anteriores + 29).
+[VERIFICADO] Playwright (servidor de prueba con copia de la BD, puerto 5055):
+         admin: banda de modo, tarjeta con cruce, errores de ID, colocar →
+         1 petición con el obstáculo y la ruta lo esquiva, cambiar nivel,
+         mover, zona de evento con 2/4 vértices, validaciones, evento de
+         mañana no penaliza, chips con "incluye 2 ocultos", clic en detalle.
+         Dos registrados (ana, luis): crear en la capa → el otro lo recibe y
+         su ruta se recalcula; luis cambia nivel → ana ve "Último cambio:
+         luis"; borrar; lo privado no entra en la capa. Invitado: sin botón
+         Evento, sin Importar/Exportar, la capa abre el acceso, no recibe
+         difusiones. Recuperar sesión al recargar. Exportar gpkg/csv e
+         importar con Renombrar y con Saltar. Cerrar sesión limpia la capa y
+         los privados. v1: socket conecta, capa compartida activa, crea un
+         obstáculo que recibe la v3; /, /v2.0 y /v2.1 → 200.
+         Túnel: Host abc.trycloudflare.com con su Origin → 200; Origin ajeno
+         → 400.
+[NOTA]   Con el servidor de desarrollo (Werkzeug), cuando el cliente cierra
+         el socket (p. ej. al entrar o salir de la cuenta, que reconecta) la
+         consola muestra "WebSocket … Invalid frame header". Es inofensivo:
+         el socket vuelve a conectar. Pasa igual con un disconnect() a secas.
+[NOTA]   Como en la v1, al recargar la página se vuelve a ofrecer recuperar
+         los obstáculos privados guardados (no se guardan en el navegador).
+[NOTA]   Bug de la v1 (no tocado): exportar eventos envía la afluencia como
+         0,33/0,67 y el servidor hace int() → 0. La v3 envía 33/67/99.
+[NOTA]   Bug de la v1 (no tocado): si se cierra la pestaña con la capa
+         compartida activa se pierden los privados sin guardar. En la v3 se
+         guardan aparte y no se pierden.
+[PENDIENTE] PRIORITARIO: guardar los eventos en el servidor. Los crea el
+         admin y afectan a las rutas de todos; hoy viven en la memoria del
+         navegador del admin (como en la v1) y solo cuentan en sus rutas.

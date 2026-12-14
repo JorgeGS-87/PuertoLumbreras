@@ -2,6 +2,10 @@
 sockets.py
 Handlers Socket.IO de la capa compartida de obstáculos en tiempo real, más
 el endpoint REST que entrega el estado inicial al abrir la capa.
+Cada handler devuelve una confirmación {'ok': True, ...} o {'ok': False,
+'error': ...} que recibe el cliente que la pide con callback (v3); v1 emite
+sin callback y la ignora. Los cambios se difunden a la sala de los
+registrados y admin (SALA_COMPARTIDA), incluido quien los hizo.
 No es un blueprint: los handlers se registran al importar este módulo
 (app.py hace `import sockets`).
 Extraído de app.py como parte de la reorganización en blueprints (paso 7/9).
@@ -12,6 +16,7 @@ import re
 from datetime import datetime
 
 from flask import Blueprint, jsonify, session
+from flask_socketio import join_room
 
 from extensions import db, socketio
 from models import ObstaculoCompartido
@@ -20,6 +25,12 @@ import logging
 log = logging.getLogger(__name__)
 
 sockets_bp = Blueprint('sockets_bp', __name__)
+
+# Solo los registrados y admin entran en esta sala al conectar; los cambios de la
+# capa compartida se difunden solo a ella (un invitado no los recibe, igual que
+# no puede leerla por REST). El rol se toma de la sesión al conectar: tras
+# entrar o salir de la cuenta el cliente reconecta (v1 y v3 lo hacen).
+SALA_COMPARTIDA = 'capa_compartida'
 
 _LAT_MIN, _LAT_MAX = 37.35, 38.75
 _LNG_MIN, _LNG_MAX = -2.35, -0.65
@@ -48,8 +59,17 @@ def _id_bd(valor):
     except (TypeError, ValueError):
         return None
 
-def _rechazo(evento, motivo):
+def _rechazo(evento, motivo, error='Datos no válidos'):
     log.warning("WS %s rechazado (%s): %s", evento, session.get("usuario", "anon"), motivo)
+    return {'ok': False, 'error': error}
+
+
+_NO_AUTORIZADO = {'ok': False, 'error': 'Solo los usuarios registrados pueden editar la capa compartida'}
+_NO_EXISTE = {'ok': False, 'error': 'El obstáculo ya no existe en la capa compartida'}
+
+
+def _fecha_iso(valor):
+    return valor.isoformat(timespec='seconds') + 'Z' if valor else None
 
 
 # Tabla nivel-delta (1-3) → obstruccion (0-1), igual que NIVELES_OBS en route-manager.js
@@ -67,6 +87,9 @@ def _obs_a_dict(obs):
         'obstruccion': _NIVEL_A_OBS[nivel],
         'portal':      obs.portal or '',
         'autor':       obs.autor,
+        'creado_en':   _fecha_iso(obs.creado_en),
+        'modificado_por': obs.modificado_por,
+        'modificado_en':  _fecha_iso(obs.modificado_en) if obs.modificado_por else None,
     }
 
 
@@ -84,6 +107,8 @@ def api_obs_compartidos_get():
 
 @socketio.on('connect')
 def ws_on_connect():
+    if _ws_autorizado():
+        join_room(SALA_COMPARTIDA)
     log.debug("WS cliente conectado: %s", session.get("usuario", "anon"))
 
 
@@ -94,17 +119,19 @@ def ws_on_disconnect():
 
 @socketio.on('obs_compartido_crear')
 def ws_obs_crear(data):
-    if not _ws_autorizado() or not isinstance(data, dict):
-        return
+    if not _ws_autorizado():
+        return _NO_AUTORIZADO
+    if not isinstance(data, dict):
+        return _rechazo('crear', 'datos no son un objeto')
     lat   = _coord(data.get('lat'), _LAT_MIN, _LAT_MAX)
     lng   = _coord(data.get('lng'), _LNG_MIN, _LNG_MAX)
     nivel = _nivel(data.get('nivel', 1))
     if lat is None or lng is None or nivel is None:
-        return _rechazo('crear', 'lat/lng/nivel inválidos')
+        return _rechazo('crear', 'lat/lng/nivel inválidos', 'Posición o nivel no válidos')
 
     obs_id = str(data.get('obs_id') or '').strip()
     if obs_id and not _RE_OBS_ID.match(obs_id):
-        return _rechazo('crear', 'obs_id inválido')
+        return _rechazo('crear', 'obs_id inválido', 'El ID solo puede tener letras, números, - y _ (máximo 64)')
 
     obs = ObstaculoCompartido(
         obs_id    = obs_id or None,
@@ -119,37 +146,44 @@ def ws_obs_crear(data):
         db.session.commit()
     except Exception:
         db.session.rollback()
-        return _rechazo('crear', 'error de BD')
-    socketio.emit('obs_compartido_nuevo', _obs_a_dict(obs))
+        return _rechazo('crear', 'error de BD', 'No se pudo guardar el obstáculo')
+    datos = _obs_a_dict(obs)
+    socketio.emit('obs_compartido_nuevo', datos, to=SALA_COMPARTIDA)
     log.info("WS obs_compartido_crear: #%s por %s", obs.id, session.get("usuario"))
+    return {'ok': True, 'obstaculo': datos}
 
 
 @socketio.on('obs_compartido_eliminar')
 def ws_obs_eliminar(data):
-    if not _ws_autorizado() or not isinstance(data, dict):
-        return
+    if not _ws_autorizado():
+        return _NO_AUTORIZADO
+    if not isinstance(data, dict):
+        return _rechazo('eliminar', 'datos no son un objeto')
     bd_id = _id_bd(data.get('id'))
     obs = db.session.get(ObstaculoCompartido, bd_id) if bd_id is not None else None
     if not obs:
-        return
+        return _NO_EXISTE
     try:
         db.session.delete(obs)
         db.session.commit()
     except Exception:
         db.session.rollback()
-        return _rechazo('eliminar', 'error de BD')
-    socketio.emit('obs_compartido_eliminado', {'id': bd_id})
+        return _rechazo('eliminar', 'error de BD', 'No se pudo eliminar el obstáculo')
+    socketio.emit('obs_compartido_eliminado', {'id': bd_id}, to=SALA_COMPARTIDA)
     log.info("WS obs_compartido_eliminar: #%s por %s", bd_id, session.get("usuario"))
+    return {'ok': True, 'id': bd_id}
 
 
 @socketio.on('obs_compartido_mover')
 def ws_obs_mover(data):
-    if not _ws_autorizado() or not isinstance(data, dict):
-        return
+    if not _ws_autorizado():
+        return _NO_AUTORIZADO
+    if not isinstance(data, dict):
+        return _rechazo('mover', 'datos no son un objeto')
     bd_id = _id_bd(data.get('id'))
     obs = db.session.get(ObstaculoCompartido, bd_id) if bd_id is not None else None
     if not obs:
-        return
+        return _NO_EXISTE
 
     # Validar TODO antes de tocar el objeto: o se aplica entero o nada
     cambios = {}
@@ -160,18 +194,21 @@ def ws_obs_mover(data):
     if 'nivel' in data:
         cambios['nivel_val'] = _nivel(data['nivel'])
     if any(v is None for v in cambios.values()):
-        return _rechazo('mover', 'valores inválidos')
+        return _rechazo('mover', 'valores inválidos', 'Posición o nivel no válidos')
     if 'portal' in data:
         cambios['portal'] = str(data['portal'] or '').strip()[:256]
 
     for campo, valor in cambios.items():
         setattr(obs, campo, valor)
-    obs.autor         = session.get('usuario')
-    obs.modificado_en = datetime.utcnow()
+    # autor = quien lo creó; el último cambio se guarda aparte
+    obs.modificado_por = session.get('usuario')
+    obs.modificado_en  = datetime.utcnow()
     try:
         db.session.commit()
     except Exception:
         db.session.rollback()
-        return _rechazo('mover', 'error de BD')
-    socketio.emit('obs_compartido_actualizado', _obs_a_dict(obs))
+        return _rechazo('mover', 'error de BD', 'No se pudo guardar el cambio')
+    datos = _obs_a_dict(obs)
+    socketio.emit('obs_compartido_actualizado', datos, to=SALA_COMPARTIDA)
     log.info("WS obs_compartido_mover: #%s por %s", obs.id, session.get("usuario"))
+    return {'ok': True, 'obstaculo': datos}

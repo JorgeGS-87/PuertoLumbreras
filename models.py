@@ -48,6 +48,28 @@ class ObstaculoCompartido(db.Model):
     lng           = db.Column(db.Float,       nullable=False)
     nivel_val     = db.Column(db.Integer,     nullable=False, default=1)
     portal        = db.Column(db.String(256), nullable=True,  default='')
-    autor         = db.Column(db.String(64),  nullable=False)
+    autor         = db.Column(db.String(64),  nullable=False)   # quien lo creó
     creado_en     = db.Column(db.DateTime,    default=datetime.utcnow)
     modificado_en = db.Column(db.DateTime,    default=datetime.utcnow, onupdate=datetime.utcnow)
+    modificado_por = db.Column(db.String(64), nullable=True)    # último cambio (None: sin cambios desde que se creó)
+
+
+def migrar_esquema():
+    """Añade a una base de datos ya existente las columnas nuevas que
+    db.create_all() no crea (solo crea tablas que faltan). Idempotente: se
+    puede llamar en cada arranque. Las columnas nuevas admiten NULL, así que
+    el código anterior (v1) sigue funcionando sin cambios."""
+    from sqlalchemy import inspect, text
+    columnas_nuevas = {
+        'obstaculos_compartidos': {'modificado_por': 'VARCHAR(64)'},
+    }
+    insp = inspect(db.engine)
+    tablas = set(insp.get_table_names())
+    for tabla, columnas in columnas_nuevas.items():
+        if tabla not in tablas:
+            continue
+        existentes = {c['name'] for c in insp.get_columns(tabla)}
+        for nombre, tipo in columnas.items():
+            if nombre not in existentes:
+                with db.engine.begin() as con:
+                    con.execute(text(f'ALTER TABLE {tabla} ADD COLUMN {nombre} {tipo}'))
